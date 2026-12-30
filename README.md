@@ -86,6 +86,10 @@ dotnet run --project tests/FtdMcp.Tests -c Release --no-build -- --demo-proof
 
 See [Contributing](CONTRIBUTING.md) for the branch workflow, game-linked checks and test boundaries.
 
+## License
+
+FtD MCP is available under the [MIT License](LICENSE). From the Depths and its game assemblies are separate products. The mod compiler uses the files from your own installation.
+
 ## Acknowledgments
 
 The native prefab integration draws on [APS Generator](https://github.com/trk20/APS_Generator/tree/main/src/ApsGenerator.Mod). Item IDs and sizes were checked against installed game definitions with help from the community [block list](https://github.com/dedlike/FTD-HullCreator/blob/main/guidmap.json) and [size table](https://github.com/FRUCHTBA3R/FtD-Blueprint-Bot/blob/main/size_id_dictionary.json). Hosting uses the [MCP C# SDK](https://github.com/modelcontextprotocol/csharp-sdk).

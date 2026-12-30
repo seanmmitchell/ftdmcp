@@ -41,6 +41,7 @@ try {
     )
     & dotnet @publishArgs
     if ($LASTEXITCODE -ne 0) { throw 'Companion publish failed.' }
+    Copy-Item -LiteralPath 'LICENSE' -Destination $stage
 
     if (!$CompanionOnly) {
         Push-Location -LiteralPath $stage
