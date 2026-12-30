@@ -19,7 +19,13 @@ $ErrorActionPreference = 'Stop'
 $previous = $env:FTDMCP_TEST_EXE
 Push-Location -LiteralPath $PSScriptRoot
 try {
-    $env:FTDMCP_TEST_EXE = if ($Executable) { (Resolve-Path -LiteralPath $Executable).Path }
+    if ($Executable) {
+        $env:FTDMCP_TEST_EXE = (Resolve-Path -LiteralPath $Executable).Path
+    } else {
+        # Empty environment variables survive on newer PowerShell versions.
+        # The source tests select dotnet when this variable is absent.
+        Remove-Item -LiteralPath Env:FTDMCP_TEST_EXE -ErrorAction SilentlyContinue
+    }
     $build = @('build', 'FtdMcp.slnx', '-c', 'Release', '-m:1', '-p:UseSharedCompilation=false')
     if ($GamePath) {
         $managed = (Resolve-Path -LiteralPath $GamePath).Path
@@ -38,6 +44,10 @@ try {
     & dotnet @run --demo-proof
     if ($LASTEXITCODE -ne 0) { throw 'Two-ship MCP scenario failed.' }
 } finally {
-    $env:FTDMCP_TEST_EXE = $previous
+    if ($null -eq $previous) {
+        Remove-Item -LiteralPath Env:FTDMCP_TEST_EXE -ErrorAction SilentlyContinue
+    } else {
+        $env:FTDMCP_TEST_EXE = $previous
+    }
     Pop-Location
 }

@@ -51,7 +51,9 @@ jobs:
           set -euo pipefail
           zip="FtdMcp-${TAG#v}-win-x64.zip"
           test -s "$zip"
-          sha256sum --check --strict "$zip.sha256"
+          expected=$(cat "$zip.sha256")
+          digest=$(sha256sum "$zip" | cut -d' ' -f1)
+          [[ "$expected" == "$digest  $zip" ]] || { echo "ZIP checksum mismatch."; exit 1; }
           flags=()
           if [[ "$TAG" == *-rc* ]]; then flags+=(--prerelease --latest=false); fi
           gh release create "$TAG" "$zip" "$zip.sha256" --repo "$GITHUB_REPOSITORY" \
