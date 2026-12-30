@@ -48,7 +48,7 @@ public sealed class VesselTrial
             Baseline = null;
             Phase = "observing";
         }
-        else if (plan == "baseline" && Phase != "baseline")
+        else if (plan == "baseline" && (Phase != "baseline" || Baseline != null))
         {
             ClearWindow();
             Baseline = null;
@@ -57,7 +57,7 @@ public sealed class VesselTrial
         else if (plan == "compare")
         {
             if (Baseline == null) throw new ArgumentException("Collect a baseline for ten simulation seconds before comparing.");
-            if (Phase == "compare") return;
+            if (Phase == "compare" && Comparison == null) return;
             ClearWindow();
             Phase = "compare";
         }
