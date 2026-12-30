@@ -943,6 +943,7 @@ public static class RemovalFixture
         ForceManager.Instance=new ForceManager { forces=new List<Force>{ship.Force} };
         ship.Main=ship;
         ship.AllBasics=ship.AllBasicsRestricted;
+        ship.AllBasics.AliveAndDead=new BlockList { Blocks=new List<Block>(ship.AllBasics.Cells.Values) };
         ship.Item=At(ship,0,0).item;
         ship.Item.ExtraSettings.StructuralComponent=true;
         foreach (var b in ship.AllBasics.Cells.Values)
