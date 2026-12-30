@@ -5,8 +5,8 @@ public sealed partial class LiveEdits
     private sealed class Upload
     {
         internal string Ship="",Header="";
-        internal int Count;
-        internal long Allocation,Touched;
+        internal int Count,Steps;
+        internal long Allocation,PlanBytes,Touched;
         internal readonly List<EditOp[]> Chunks=new();
         internal readonly List<string> Hashes=new();
     }
@@ -42,30 +42,23 @@ public sealed partial class LiveEdits
     {
         var (bytes,reason)=PlanResources.Measure();
         var held=drafts.Values.Concat(jobs.Values).Sum(b=>b.Allocation)+uploads.Values.Sum(x=>x.Allocation);
-        return (Math.Max(0,bytes-held),reason+(held>0?" less active plans and undo history":""));
+        return (bytes-held,reason+(held>0?" less active plans and undo history":""));
     }
-    private long Admit(EditOp[] ops)
+    // Select possible retirements without changing native undo or retained receipts.
+    private List<Batch> Retirements(long size,int count,long staged=0)
     {
-        var size=ops.Sum(CostOf);
         var room=Remaining();
-        // A plan that cannot fit even after retirement must not evict the undo history.
-        if (size>room.free)
+        long available=room.free+staged;
+        var retire=new List<Batch>();
+        if (size<=available) return retire;
+        foreach (var old in Retirable().OrderBy(x=>x.LastUse))
         {
-            var removable=Retirable().OrderBy(x=>x.LastUse).ToArray();
-            long required=size+drafts.Values.Concat(jobs.Values).Sum(b=>b.Allocation)+uploads.Values.Sum(x=>x.Allocation)
-                -PlanResources.Measure().bytes;
-            if (removable.Sum(b=>b.Allocation)>=required)
-                foreach (var old in removable)
-                {
-                    if (required<=0) break;
-                    Release(old);
-                    required-=old.Allocation;
-                }
-            room=Remaining();
+            retire.Add(old);
+            available+=old.Allocation;
+            if (size<=available) return retire;
         }
-        if (size>room.free) throw new ArgumentException("Plan too large for "+room.reason+
-            ". Estimated capacity "+(room.free/(size/ops.Length))+" steps of this complexity. Reduce the selection or finish pending work.");
-        return size;
+        throw new ArgumentException("Plan too large for "+room.reason+
+            ". Estimated capacity "+(Math.Max(0,available)/(size/count))+" steps of this complexity. Reduce the selection or finish pending work.");
     }
 
     // Multipart previews only. No unreviewed command may be executed during upload.
@@ -100,10 +93,18 @@ public sealed partial class LiveEdits
             throw new ArgumentException("Keep the same ship, limits and plan. Send all parts in order.");
         if (index==u.Chunks.Count)
         {
-            var size=Admit(chunk);
+            var size=chunk.Sum(CostOf);
+            // Until the last part arrives we retain only input copies. Charge 1 KiB per
+            // operation plus the variable payload, without evicting any history.
+            long storage=size-(BaseBytes-1024L)*chunk.Length;
+            if (index+1<count && storage>Remaining().free)
+                throw new ArgumentException("Insufficient space to stage this upload. Finish or cancel pending plans first.");
+            Retirements(u.PlanBytes+size,u.Steps+chunk.Length,u.Allocation);
             u.Chunks.Add(CopyOperations(chunk));
             u.Hashes.Add(hash);
-            u.Allocation+=size;
+            u.Steps+=chunk.Length;
+            u.PlanBytes+=size;
+            u.Allocation+=storage;
             uploads[id]=u;
         }
         else if (u.Hashes[index]!=hash) throw new ArgumentException("Changed part. Cancel the upload or use another ID.");
@@ -145,7 +146,7 @@ public sealed partial class LiveEdits
         var room=Remaining();
         var reply=Reply.Success("Capacity estimates simple steps. Complex settings and dependencies reduce it. Use verify_edit with the plan ID for full results.");
         reply.Options=Detach(LiveOptions.Current);
-        reply.Capacity=(int)(room.free/BaseBytes);
+        reply.Capacity=(int)(Math.Max(0,room.free)/BaseBytes);
         reply.LimitReason=room.reason;
         reply.Journal=journal.Metrics;
         reply.GroupSize=targetGroup;

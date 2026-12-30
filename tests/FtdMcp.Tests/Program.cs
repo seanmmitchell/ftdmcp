@@ -55,6 +55,7 @@ Check("assembly moves, stamps and safety",AssemblyChecks.Run);
 Check("orthographic rendering, fairing and orientation",GeometryChecks.Verify);
 Check("native batch conflicts, safe undo, actor scope and stale previews", LiveChecks.Collaboration);
 Check("Receipt coalescing, proposal history and MCP diagnostics", ClientReliabilityChecks.Verify);
+Check("Rejected single and multipart previews preserve undo history",PlanChecks.RejectedPreviewHistory);
 Check("360-step staged preview, grouped verification, cancellation and selective undo",PlanChecks.Multi);
 Check("Interrupted uploads can be found, resumed and protected from stale cancellation",PlanChecks.UploadRecovery);
 Check("Cancellation and revocation immediately distinguish unsent work from in-flight changes",PlanChecks.CancellationReadback);

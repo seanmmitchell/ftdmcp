@@ -126,6 +126,51 @@ internal static class PlanChecks
         Must(result.Ok,result.Message);
         return result;
     }
+    public static void RejectedPreviewHistory()
+    {
+        var options=LiveOptions.Current;
+        int memory=options.PlanMemoryMiB;
+        try
+        {
+            options.PlanMemoryMiB=8;
+            var engine=new LiveEdits(new TestPort(),new ReceiptStore(null));
+            var first=R("preview_edit","original");
+            first.Operations=Enumerable.Range(0,520).Select(Op).ToArray();
+            Apply(engine,engine.Execute(first));
+            for(int i=0;i<530;i++) engine.Tick(100);
+            var undo=R("undo_edit","reverse");
+            undo.OriginalId="original";
+            undo.PreviewOnly=true;
+            void CheckHistory() => Must(engine.Execute(undo).Receipt?.Counts?["queued"]==520,
+                "Rejected preview retired the original undo history.");
+            CheckHistory();
+
+            var invalid=R("preview_edit","duplicate");
+            invalid.Operations=Enumerable.Range(0,200).Select(Op).ToArray();
+            invalid.Operations[^1].Key="k0";
+            var rejected=engine.Execute(invalid);
+            Must(!rejected.Ok && rejected.Message.Contains("unique step keys"),rejected.Message);
+            CheckHistory();
+
+            var part=R("preview_edit","multipart");
+            part.Part=0;
+            part.Parts=2;
+            part.Operations=Enumerable.Range(0,200).Select(Op).ToArray();
+            Must(engine.Execute(part).Staged==1,"could not stage a valid first part");
+            CheckHistory();
+            part.Part=1;
+            part.Operations=[Op(0)];
+            rejected=engine.Execute(part);
+            Must(!rejected.Ok && rejected.Message.Contains("unique step keys"),rejected.Message);
+            CheckHistory();
+
+            var valid=R("preview_edit","valid");
+            valid.Operations=Enumerable.Range(0,200).Select(Op).ToArray();
+            Must(engine.Execute(valid).Ok && !engine.Execute(undo).Ok,"valid plan did not reclaim space");
+        }
+        finally { options.PlanMemoryMiB=memory; }
+    }
+
     public static void Multi()
     {
         var port=new TestPort();
