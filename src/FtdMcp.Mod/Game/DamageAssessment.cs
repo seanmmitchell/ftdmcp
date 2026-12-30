@@ -28,7 +28,8 @@ internal sealed partial class VesselInspector
     internal void NoteChange(string ship,EditOp op)
     {
         if (designs.Count==0 || op.Action is not ("remove" or "replace")) return;
-        foreach (var d in designs.Where(d=>d.Ship==ship && d.Grid!=null && !d.Grid.Destroyed && GridId(d.Grid)==(op.Grid??"main")))
+        var grid=op.IsMainGrid()?"main":op.Grid;
+        foreach (var d in designs.Where(d=>d.Ship==ship && d.Grid!=null && !d.Grid.Destroyed && GridId(d.Grid)==grid))
             if (d.Entries.TryGetValue(new Vector3i(op.Cell[0],op.Cell[1],op.Cell[2]),out var original)) original.Edited=true;
     }
 
