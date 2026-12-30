@@ -1,0 +1,10 @@
+{
+  "FrameBudgetMs": 2,
+  "VerificationTimeoutMs": 15000,
+  "PageSize": 24,
+  "HistoryLimit": 96,
+  "MaxGroup": 32,
+  "PlanMemoryMiB": 96,
+  "AdaptiveBudget": true,
+  "CompactProgress": false
+}

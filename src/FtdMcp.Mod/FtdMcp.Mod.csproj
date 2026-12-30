@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <GameManagedDir Condition="'$(GameManagedDir)' == ''">$(FTD_MANAGED)</GameManagedDir>
+    <HasGame Condition="Exists('$(GameManagedDir)/Ftd.dll')">true</HasGame>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FtdMcp.Core/FtdMcp.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(HasGame)' == 'true'">
+    <Reference Include="$(GameManagedDir)/NetInfrastructure.dll;$(GameManagedDir)/DataManagement.dll;$(GameManagedDir)/Localisation.dll" Private="false" />
+    <Reference Include="$(GameManagedDir)/Common.dll" Private="false" />
+    <Reference Include="$(GameManagedDir)/GridCasts.dll;$(GameManagedDir)/Ai.dll" Private="false" />
+    <Reference Include="$(GameManagedDir)/Core.dll;$(GameManagedDir)/Modding.dll;$(GameManagedDir)/Ftd.dll;$(GameManagedDir)/PlayerProfiles.dll;$(GameManagedDir)/Ui.dll;$(GameManagedDir)/UnityEngine.CoreModule.dll;$(GameManagedDir)/UnityEngine.IMGUIModule.dll;$(GameManagedDir)/UnityEngine.InputLegacyModule.dll;$(GameManagedDir)/Newtonsoft.Json.dll" Private="false" />
+    <None Update="plugin.json;header.header" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(HasGame)' != 'true'">
+    <Compile Remove="Game/**/*.cs" />
+  </ItemGroup>
+  <Target Name="ReportMissingGame" BeforeTargets="CoreCompile" Condition="'$(HasGame)' != 'true'">
+    <Message Importance="high" Text="FtD assemblies missing. Compiling the bridge only. Set FTD_MANAGED to build the game plugin." />
+    <Error Condition="'$(RequireGame)' == 'true'" Text="FTD_MANAGED must point to From_The_Depths_Data/Managed." />
+  </Target>
+</Project>

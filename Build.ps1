@@ -1,0 +1,64 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+Build the Windows companion and compile the mod against a local From the Depths installation.
+.EXAMPLE
+./Build.ps1 -GamePath 'D:\SteamLibrary\steamapps\common\From The Depths'
+.EXAMPLE
+./Build.ps1 -CompanionOnly -OutputDirectory artifacts/demo
+#>
+[CmdletBinding(DefaultParameterSetName = 'Game')]
+param(
+    [Parameter(ParameterSetName = 'Game')]
+    [string] $GamePath,
+    [Parameter(ParameterSetName = 'Offline', Mandatory)]
+    [switch] $CompanionOnly,
+    [string] $OutputDirectory
+)
+
+$ErrorActionPreference = 'Stop'
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    if (!$OutputDirectory) {
+        $OutputDirectory = if ($CompanionOnly) { 'artifacts/demo' } else { 'artifacts/0.7.0-rc4' }
+    }
+    $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+    if (Test-Path -LiteralPath $output) {
+        throw "Choose a new -OutputDirectory to avoid overwriting an existing build at $output."
+    }
+    if ($GamePath) {
+        $GamePath = (Resolve-Path -LiteralPath $GamePath).Path
+    }
+
+    # Stage separately so a failed compile cannot be mistaken for an installable build.
+    $parent = Split-Path -Parent $output
+    $stage = Join-Path $parent ('.ftdmcp-build-' + [Guid]::NewGuid().ToString('N'))
+    $publishArgs = @(
+        'publish', 'src/FtdMcp.Host', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+        '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
+        '-p:EnableCompressionInSingleFile=true', '-p:SatelliteResourceLanguages=en',
+        '-p:DebugType=None', '-o', $stage
+    )
+    & dotnet @publishArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Companion publish failed.' }
+
+    if (!$CompanionOnly) {
+        Push-Location -LiteralPath $stage
+        try {
+            if ($GamePath) { & .\ftdmcp.exe pack $GamePath }
+            else { & .\ftdmcp.exe pack }
+            if ($LASTEXITCODE -ne 0) { throw "Game mod compilation failed. Staging folder: $stage" }
+        } finally { Pop-Location }
+
+        $files = @(
+            'Install-Mod.cmd', 'Start-Voice.cmd', 'ftdmcp.example.json', 'tests/Measure-BulkEdit.ps1',
+            'README.md', 'USAGE.md', 'CONTRIBUTING.md', 'ENGINEERING.md', 'VEHICLES.md', 'GEOMETRY.md', 'ASSEMBLIES.md',
+            'LIVE-EDITING.md', 'PLAN.md', 'CLIENT-RELIABILITY.md', 'RELEASE-0.7.0.md'
+        )
+        Copy-Item -LiteralPath $files -Destination $stage
+        $fleet = New-Item -ItemType Directory -Path (Join-Path $stage 'fleet')
+        Copy-Item -LiteralPath 'fleet/designs.json','fleet/DESIGNS.md','fleet/gallery.html','fleet/Mistral.png' -Destination $fleet.FullName
+    }
+    [IO.Directory]::Move($stage, $output)
+    Write-Host "Build ready at $output"
+} finally { Pop-Location }

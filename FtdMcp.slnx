@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/FtdMcp.Core/FtdMcp.Core.csproj" />
+  <Project Path="src/FtdMcp.Host/FtdMcp.Host.csproj" />
+  <Project Path="src/FtdMcp.Mod/FtdMcp.Mod.csproj" />
+  <Project Path="tests/FtdMcp.Tests/FtdMcp.Tests.csproj" />
+</Solution>

@@ -1,0 +1,1116 @@
+// Offline test assumptions for the game surface, never included in the player package.
+// No Unity substitutes here. The test references real Unity modules.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using BrilliantSkies.Core.Types;
+using BrilliantSkies.Core.JsonPlus.Converters;
+using BrilliantSkies.Ftd.Avatar.Build.UndoRedo;
+using BrilliantSkies.Modding.Types;
+using BrilliantSkies.DataManagement.Vars;
+using NetInfrastructure;
+using BrilliantSkies.Ftd.Avatar.Build;
+using BrilliantSkies.Ftd.Planets.Instances;
+
+namespace BrilliantSkies.Modding
+{
+    public interface GamePlugin_PostLoad
+    {
+        string name { get; }
+        Version version { get; }
+        void OnLoad();
+        void OnSave();
+        bool AfterAllPluginsLoaded();
+    }
+    public class Configured
+    {
+        public static Configured i;
+        public object Catalog;
+        public T Get<T>() => (T)Catalog;
+    }
+}
+namespace BrilliantSkies.Modding.Containers
+{
+    public class ModificationComponentContainerItem
+    {
+        public List<Types.ItemDefinition> Components;
+        public Types.ItemDefinition Find(Guid id) => Components.Find(i=>i.ComponentId.Guid==id);
+        public Types.ItemDefinition FindUsingTheRuntimeId(int id, out bool found) { found=true; return default; }
+    }
+}
+public enum enumItemType { block, subconstructable }
+namespace BrilliantSkies.Modding.Types
+{
+    public class ItemDefinition
+    {
+        public class MeshStub { public int VertCount,TriCount; public List<UnityEngine.Vector3> vertices; public List<int> triangles; public bool HasMesh; }
+        public MeshStub GetSafeMesh()=>default;
+        public Id ComponentId;
+        public Size SizeInfo;
+        public enumItemType ItemType;
+        public string GetInventoryName() => default;
+        public float GetInventoryMaterialCostWithResources() => default;
+        public ItemLabel DisplayName, InventoryNameOverride, Description, InventoryTabOrVariantId, Code, ActiveBlockLink;
+        public bool DisplayOnInventory;
+        public float Weight, Health, ArmourClass;
+        public ResourcePacket Cost;
+        public Faces AttachDirections, SupportDirections;
+        public Extra ExtraSettings;
+    }
+    public class ItemLabel { public string ScrapableEnglish, ClassName; public Id Reference; }
+    public class Size
+    {
+        public Vector3i SizeNeg, SizePos, Dimensions;
+        public int ArrayPositionsUsed;
+        public float VolumeFactor;
+        public Vector3i GetPosition(int i,Vector3i origin,Quaternion rotation) => origin+new Vector3i(i,0,0);
+    }
+    public class Extra
+    {
+        public bool PlaceableOnVehicle, PlaceableInPrefab, WaterTight, StructuralComponent, UseCustomName, LocalRotationToForward;
+        public object PlaceableOnSubConstructable;
+        public bool CanYouPlaceOnThis(AllConstruct grid) => default;
+    }
+    public class Faces { public bool Up, Down, Left, Right, Forwards, Back, IsAll; }
+    public class Id { public int RuntimeId; public Guid Guid; public string Name; }
+}
+namespace BrilliantSkies.Core.Types
+{
+    public struct Vector3i
+    {
+        public int x, y, z;
+        public Vector3i(int x,int y,int z) { this.x=x;this.y=y;this.z=z; }
+        public static implicit operator Vector3(Vector3i p) => default;
+        public static Vector3i operator *(Quaternion q,Vector3i p)=>p; // Identity for unrotated test beams.
+        public static explicit operator Vector3i(Vector3 p) => default;
+        public static bool operator ==(Vector3i a, Vector3i b) => a.x==b.x && a.y==b.y && a.z==b.z;
+        public static bool operator !=(Vector3i a, Vector3i b) => !(a==b);
+        public static Vector3i operator +(Vector3i a, Vector3i b) => new Vector3i(a.x+b.x,a.y+b.y,a.z+b.z);
+        public static Vector3i operator -(Vector3i a) => new Vector3i(-a.x,-a.y,-a.z);
+        public override int GetHashCode() => (x,y,z).GetHashCode();
+        public override bool Equals(object o) => o is Vector3i other && this==other;
+    }
+}
+namespace BrilliantSkies.Core.JsonPlus.Converters { public struct DeadState {} }
+public class AllConstruct
+{
+    public Creator CreatorDetails;
+    public MainConstruct Main;
+    public Vector3 SafePosition;
+    public Weaponry WeaponryRestricted;
+    public Transform myTransform;
+    public Basics AllBasics, AllBasicsRestricted;
+    public int PersistentSubConstructIndex, StackingLevel;
+    public bool Destroyed, IsMain;
+    public ItemDefinition Item;
+    public Vector3 SafeLocalToGlobal(Vector3 p) => p;
+    public ObjectId GetTeam() => default;
+    public INetworkIdentity NetworkIdentity;
+    public Decorations DecorationsRestricted;
+    public Damage Damage;
+    public BoundsCheck AABB;
+}
+public class BoundsCheck { public bool Contains(Vector3 point,float margin) => default; }
+public class Decorations { public bool GetDecorations(Vector3i p,out List<object> d) { d=default;return false; } }
+public class Damage { public bool DoDamageCalcs; public int EndangeredBlocks; }
+public class Basics
+{
+    public BrilliantSkies.Ftd.Constructs.Modules.All.Damage.CanIPlaceResult CanIPlaceHere(
+        Vector3i p, Quaternion q, ItemDefinition item, bool first, bool second) => default;
+    public bool IsDamaged() => default;
+    public List<SubConstruct> SubConstructList;
+    public Dictionary<Vector3i,Block> Cells=new Dictionary<Vector3i,Block>();
+    public Block GetBlockViaLocalPosition(Vector3i p) => Cells.TryGetValue(p,out var b) ? b : null;
+    public Block GetBlockViaLocalPosition(int x,int y,int z) => default;
+    public Block GetAliveBlockViaLocalPosition(int x,int y,int z) => default;
+    public SubConstruct GetSubConstructableViaLocalPosition(Vector3i p) => default;
+    public Vector3i GetMin() => default;
+    public Vector3i GetMax() => default;
+    public Vector3 LocalToGlobal(Vector3 p) => default;
+    public int GetNumberAliveBlocks() => new HashSet<Block>(Cells.Values).Count;
+    public int GetNumberAliveBlocksIncludingSubConstructables() => default;
+    public int GetNumberDeadBlocks() => default;
+    public List<SubConstruct> AllSubconstructsBelowUs;
+    public BlockList AliveAndDead;
+}
+public class BlockList { public List<Block> Blocks; }
+public class SubConstruct : AllConstruct
+{
+    public const int MAX_STACKING_LEVEL = 6;
+    public Block ActiveBlock;
+    public Vector3i SpawnedLocalPosition;
+    public AllConstruct Parent;
+    public object GetSubConstructableType() => default;
+    public Quaternion SpawnedLocalRotation;
+}
+public class ObjectId { public int Id; }
+public class Force { public MaterialInfo Material; public MainConstruct C; public bool IsInPlay; public ObjectId Id, FactionId; }
+public class ForceManager
+{
+    public static ForceManager Instance;
+    public System.Collections.Generic.List<Force> forces;
+    public void FocusOnForce(Force f) {}
+    public Force GetForceByID(ObjectId id) => forces.Find(f=>f.Id.Id==id.Id);
+    public static MainConstruct NewShip()
+    {
+        GAME_STATE.HasTeam=true;
+        GAME_STATE.MyTeam=new ObjectId { Id=1 };
+        var ship=new MainConstruct { Team=GAME_STATE.MyTeam };
+        ship.Force=new Force { Id=new ObjectId { Id=7 },C=ship,IsInPlay=true };
+        Instance=new ForceManager { forces=new List<Force>{ship.Force} };
+        return ship;
+    }
+    public static void Rebind(MainConstruct ship) => ship.Force.Id.Id++;
+}
+public class Creator { public bool IsMine; }
+public interface IResourcePacket { double Quantity {get;} float Maximum {get;} }
+public class MaterialInfo : IResourcePacket { public double Quantity => 0; public float Maximum => 0; }
+public class ResourcePacket { public float Material; }
+public class ResourceStoreGroup
+{
+    public IResourcePacket iMaterial;
+    public ResourceStoreGroup CalculateForGameWorldPosition(ObjectId team,Vector3 p,bool local) =>
+        new ResourceStoreGroup { iMaterial=new MaterialInfo() };
+}
+public enum enumConstructableTypes { vehicle }
+public class StaticPlayers { public static object localPlayer; }
+public class StaticConstructablesManager { public static List<MainConstruct> Constructables; }
+public class BoardSection { public bool CanBuildBlocks(ObjectId team,Func<ObjectId,ObjectId,bool> allied) => default; }
+public class MainConstruct : AllConstruct
+{
+    public float Yaw;
+    public Vector3 SafeForward;
+    public Shells ApsShellsRestricted;
+    public ObjectId Team;
+    public bool IsScrapping;
+    public List<SubConstruct> AllSubConstructsPerIndex;
+    public enumConstructableTypes GetConstructableType() => default;
+    public BoardSection GetBoardSection() => default;
+    public Force Force;
+    public Force GetForce() => Force;
+    public string GetBlueprintName() => "";
+    public MainConstruct iBlockTypeStorage, PowerUsageCreationAndFuelRestricted;
+    public Store<Block> ControllerStore, ChairStore, FuelEngineStore, AllAmmoControllersStore, ElectricEngineStore, SimpleCannonStore;
+    public Store<PropulsionModule> PropulsionStore;
+    public Store<AIMainframe> MainframeStore;
+    public Store<Sensor> DetectionComponents;
+    public Store<BrilliantSkies.Blocks.Ai.WeaponControl.AiWeaponControlBlock> LocalWeaponControllerStore;
+    public Store<Block> AiWirelessReceiverStore, AiWirelessTransmitterStore;
+    public Weaponry MainWeaponsRestricted;
+    public PowerData PowerUsageCreationAndFuel;
+    public BlockCatalogue EntireBlockCatalogue;
+    public Store<AirPump> AirPumpStore, OnlyAirPumpStore;
+    public float Roll, Pitch, MaxPower, Power, AltitudeOfComAboveMeanSeaLevel, AltitudeOfComAboveSeaWaveLevel;
+    public Vector3 Velocity;
+    public int PersistentBlockIndex;
+    public IUndoRedoModule undoRedo;
+    public Storage StorageRestricted;
+    public PhysicsData PartPhysicsRestricted, AdvStimuliiRestricted;
+}
+public class Store<T>
+{
+    public int Count;
+    public List<T> CopyToList() => default;
+    public T GetBlock(int i) => default;
+    public Block GetBlockAsBlock(int i) => default;
+}
+public class BlockCatalogue { public List<Block> GetBlockListingByItemGuid(Guid id) => default; }
+public class PowerData
+{
+    public float MaxPower, Power;
+    public List<PowerEntry> Creators, Users;
+}
+public class PowerEntry
+{
+    public object Type, User;
+    public float PotentialMaximumPower, PowerToCreate, FuelUsed, FuelAllocated, IdealPower, PowerAllocated, PowerUsed, MaxFuelUse;
+}
+public class PropulsionModule
+{
+    public object Type;
+    public Var<int> AutomaticControlType;
+    public bool NeedsPower, AllowNegative;
+    public float PlacementForceFraction, NominalMaxForce;
+    public Vector3 ThrusterThrustVector;
+}
+public class Propeller : BlockWithPropulsion { public float FractionOfNominalThrustCurrentlyAvailable; }
+public class CommonPropulsionBlock : Block { public PropulsionSettings Propulsion; public Vector3 LocalInHullPropulsionActualForwards; }
+public class BlockWithPropulsion : CommonPropulsionBlock { public float MaxThrust; }
+public class DriveWheel : BlockWithPropulsion { public bool IsGrounded; }
+public class TurnWheel : DriveWheel { public TurnWheelSet TheTurnWheelData; }
+public class TurnWheelSet { public VarFloatClamp MaxSteeringAngle; }
+public class Jet : BlockWithPropulsion {}
+public class IonThruster : BlockWithPropulsion {}
+public class BlockWithControlAndGovernedVariable : Block { public BrilliantSkies.Common.Controls.AdvRespondingModule Responder; }
+public class Aileron : BlockWithControlAndGovernedVariable {}
+public class AirRudder : BlockWithControlAndGovernedVariable {}
+public class AirElevator : BlockWithControlAndGovernedVariable {}
+public class Hydrofoil : BlockWithControlAndGovernedVariable {}
+public class ControlSurfacePivot : BlockWithControlAndGovernedVariable {}
+namespace BrilliantSkies.Common.Controls
+{
+    public enum ResponseType { None,Instant }
+    public class AdvRespondingModule
+    {
+        public VarFloatClamp PowerScale,YawScale,PitchScale,RollScale,ForwardScale,RightScale,UpScale,MainScale;
+        public Var<ResponseType> YawResponseType, ForwardResponseType, MainResponseType;
+    }
+}
+public enum VehicleAutomatic { Off, On }
+public class PropulsionSettings : BrilliantSkies.Common.Controls.AdvRespondingModule
+{
+    public Var<VehicleAutomatic> AutomaticControlType;
+    public Vector3 ThrusterPosition;
+}
+public static class PropulsionConstants
+{
+    public static float WheelThrustPerPower=40,JetThrustPerPower=40,IonThrustPerPower=40;
+    public static float MaxPowerScale=4, BasePropellerForce=300, PropellerThrustPerPower=40;
+    public static float PowerUseFactor(float n)=>Math.Abs(n);
+}
+public enum enumConstructableControllerModes { air,waterSimple }
+public class ControllerData { public Var<enumConstructableControllerModes> Type; }
+public class VehicleController : Block { public ControllerData Data; }
+namespace BrilliantSkies.Blocks.Ai.Wireless
+{
+    public class AIWirelessTransmitter : Block { public WirelessData Data; }
+    public class WirelessData { public Var<int> Channel; }
+    public interface IAiWirelessReceiverBlock { WirelessData ReceiverData { get; } }
+}
+public class Rudder : BlockWithControlAndGovernedVariable { public float RampValueReader; }
+public class Weaponry
+{
+    public List<ConstructableWeapon> Weapons;
+    public List<ConstructableWeapon> GetAllWeapons() => default;
+}
+public class PhysicsData
+{
+    public bool GetLast(BrilliantSkies.Common.Controls.AdvStimulii.enumStimulus s)=>false;
+    public PhysicsData TotalMassInterface, TotalMass;
+    public Vector3 LCOM;
+    public float Kg, Primary;
+}
+namespace BrilliantSkies.Common.Controls.AdvStimulii { public enum enumStimulus { left,right } }
+public class Storage
+{
+    public Storage Ammo, Fuel, Cap;
+    public float Capacity, MaxCapacity;
+    public float CheckQuantity() => default;
+}
+public class Blueprint
+{
+    public List<Blueprint> SCs;
+    public int PersistentSubObjectIndex;
+    public Quaternion[] GetBLRAsQuaternions()=>default;
+    public Blueprint CSI;
+    public int CalculateTotalBlockCount() => 0;
+    public bool IsSubConstructable() => false;
+    public int MaterialProcurement0To100;
+    public Blueprint() {}
+    public int ItemNumber;
+    public Quaternion LocalRotation;
+    public Color[] COL;
+    public string[] BlockStringData;
+    public int[] BlockStringDataIds;
+    public Blueprint(object creator) {}
+    public string blueprintName, GameVersion;
+    public int[] BlockIds, BCI, BLR;
+    public Vector3[] BLP;
+    public byte[] BlockData;
+    public DeadState[] BlockState;
+    public int AliveCount, TotalBlockCount;
+    public Vector3 MinCords, MaxCords;
+}
+public static class GAME_STATE
+{
+    public static bool HasTeam;
+    public static ObjectId MyTeam;
+}
+namespace BrilliantSkies.Ftd.Planets.Instances
+{
+    public class InstanceSpecification
+    {
+        public static InstanceSpecification i;
+        public InstanceHeader Header;
+    }
+    public class InstanceHeader
+    {
+        public bool IsSinglePlayerDesigner, IsMultiplayerMap;
+        public Headers.InstanceConstants CommonSettings;
+    }
+}
+namespace BrilliantSkies.Ftd.Planets.Instances.Headers
+{
+    public enum BlueprintSpawningOptions { FullAlive }
+    public enum BuildModeRules { Enabled, Disabled }
+    public enum DesignerOptions { MultiplayerDesigner, FullDesigner }
+    public class InstanceConstants {
+        public BlueprintSpawningOptions BlueprintSpawningOptions;
+        public BuildModeRules BuildModeRules;
+        public DesignerOptions DesignerOptions;
+    }
+}
+namespace BrilliantSkies.Core.UniverseRepresentation
+{
+    public static class PlanetList { public static Frame MainFrame; }
+    public class Frame { public object FramePositionToUniversalPosition(Vector3 p) => default; }
+}
+namespace BrilliantSkies.Ftd.Constructs.Modules.Main.Origins
+{
+    public static class SpawnPivot
+    {
+        public static Vector3 OriginBlockOrCentre(Blueprint bp) => default;
+        public static Vector3 OriginFor(Vector3 p, Quaternion rotation, Vector3 pivot) => default;
+    }
+}
+namespace BrilliantSkies.Ftd.Modes.Common.LoadSaveUis
+{
+    public static class LoadingHelper
+    {
+        public static void SpawnStandardBlueprint(Blueprint bp, object position, Quaternion orientation,
+            object team, bool intoChair, bool slowBuild, bool creative) {}
+    }
+}
+namespace BrilliantSkies.Ftd.Avatar.Build
+{
+    public class SavedSubObject { public SavedSubObject(Blueprint data) {} }
+    public enum BuildingWithMode { Prefab }
+    public enum enumBuildMode { active }
+    public class BuildItem { public BuildingWithMode Mode; public SavedSubObject Prefab; }
+    public class cBuild
+    {
+        public enumBuildMode buildMode;
+        public object buildMarker;
+        public BuildItem BuildingWith;
+        internal static cBuild Active;
+        public static cBuild GetSingleton() => Active;
+        public AllConstruct GetC() => default;
+        public bool GoToCell(AllConstruct c,Vector3i p) => true;
+        public void RemoteCallToStartBuildOnThisConstructable(AllConstruct c) {}
+        public Transform GetBuildMarkerTransform() => default;
+        public Vector3 GetBuildMarkerLocalPosition() => default;
+        public Quaternion GetBuildMarkerLocalRotation() => default;
+        public void SetBlockToPlace(object value) {}
+        public void SetLoadPrefab(SavedSubObject prefab) {}
+    }
+}
+namespace BrilliantSkies.PlayerProfiles
+{
+    public class ProfileManager { public static ProfileManager Instance; public T GetModule<T>() => default; }
+    public class MProgression_Ftd { public Creator GetAuthorStamp() => default; }
+}
+namespace BrilliantSkies.Core.Widgets
+{
+    public static class Quats
+    {
+        public static Quaternion IndexToQuaternion(int i) => default;
+        public static int QuaternionToIndex(Quaternion q) => default;
+    }
+}
+namespace BrilliantSkies.Core.Constants
+{
+    public class Get { public static Get ProfilePaths; public string ConstructsDir() => ""; }
+}
+namespace BrilliantSkies.Core.FilesAndFolders
+{
+    public class BaseFolder<T>
+    {
+        public bool IsReadOnly;
+        public T CreateFile(string name) => default;
+        public System.Collections.Generic.IEnumerable<T> GetFiles(bool asyncLoad) => default;
+        public System.Collections.Generic.IEnumerable<BaseFolder<T>> GetFolders() => default;
+    }
+}
+namespace Assets.Scripts
+{
+    public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones) => default; }
+}
+namespace Assets.Scripts.Persistence
+{
+    public static class GameFolders
+    {
+        public static BrilliantSkies.Core.FilesAndFolders.BaseFolder<BlueprintFile> GetPlayerBlueprintFolderOnly() => default;
+    }
+    public class BlueprintFileModelHelp { public static BlueprintFileModel GenerateBlueprintFileModel(Blueprint bp,string n)=>default; }
+    public class BlueprintFileModel { public int SavedTotalBlockCount; }
+    public class Source { public bool SaveData(BlueprintFileModel m,int f,int p)=>false; public void Refresh() {} }
+    public class BlueprintFile
+    {
+        public Source FileSource;
+        public bool Corrupt, MadeByReforged, Exists;
+        public string Name;
+        public int BlockCount;
+        public int GetAlternativeSourceId() => -1;
+        public string TempGetFilePath() => "";
+        public Blueprint Load(bool imposeName) => default;
+    }
+}
+namespace Newtonsoft.Json
+{
+    public static class JsonConvert { public static string SerializeObject(object value) => default; public static T DeserializeObject<T>(string json)=>default; }
+}
+namespace BrilliantSkies.Core { public static class Net { public static bool IsClient, IsConnected, IsServer; } }
+namespace NetInfrastructure
+{
+    public class MessageInfo { public IConnectionData Sender; }
+    public class NetworkMethod : Attribute {}
+    public class RpcCall { public System.Reflection.MethodInfo Method; }
+    public interface IGameConnectionDecoration { ObjectId Team {get;} }
+    public interface IConnectionDataCollection
+    {
+        IConnectionData GetById(uint id);
+        IConnectionData GetServer();
+    }
+    public interface INetworkSystemConnections<T> { IConnectionDataCollection ConnectionData {get;} }
+    public interface IConnectionData
+    {
+        string DisplayName {get;}
+        IGameConnectionDecoration UntypedGameDecoration {get;}
+        uint UniqueId {get;}
+        bool IsMine {get;}
+        bool IsValid {get;}
+        bool IsStillAround {get;}
+    }
+    public interface INetworkIdentity
+    {
+        bool GetMethod(string methodName,out RpcCall call);
+        void MonitorThis(object target);
+        NetworkIdentityId IdentityId {get;}
+        bool IsValid {get;}
+    }
+    public class NetworkIdentityId { public uint Identity; public bool IsDefault; }
+    public interface INetworkSystem
+    {
+        IConnectionData MyConnection {get;}
+        void SendMessageToHost(INetworkIdentity id,string method,object[] data);
+        void SendMessageFromHostToOnePlayer(INetworkIdentity id,string method,IConnectionData peer,object[] data);
+    }
+    public class NetSys
+    {
+        public static INetworkSystem System;
+        public static INetworkSystemConnections<T> GetConnections<T>() => default;
+    }
+}
+public class ClientData {}
+namespace BrilliantSkies.DataManagement.CopyPasting
+{
+    public class RootCopyPaster { public static byte[] Serialize(Block b,Saving.SaveCriteria criteria) => default; }
+}
+namespace BrilliantSkies.DataManagement.Saving { public enum SaveCriteria { SavingOfNonDefaultValues } }
+namespace BrilliantSkies.Ftd.Constructs.Modules.All.Decorations { public class MultiDecorationEditor {} }
+namespace BrilliantSkies.Ftd.Constructs.Modules.All.Damage
+{
+    public enum CanIPlaceResult { Yes }
+    public class ConstructableDamage : global::Damage { public bool FinishedDisconnections; }
+}
+namespace BrilliantSkies.FromTheDepths.Game.Battle { public class BattleOrchestrator { public static bool Active; } }
+namespace BrilliantSkies.Ui.Displayer
+{
+    public class GuiDisplayBase
+    {
+        public static GuiDisplayBase GetBaseSingleton() => default;
+        public bool IsTypeShowingOrInStack(Type type) => default;
+    }
+}
+namespace BrilliantSkies.Ftd.Planets.Instances.Resources
+{
+    public static class ResourceManager { public static ResourceStoreGroup GetResourceStore(ObjectId team) => default; }
+}
+namespace BrilliantSkies.Ftd.Planets.World.Unlocks
+{
+    public static class LockedBlocks
+    {
+        public static Blueprint StripForPlayer(Blueprint bp,bool warn,out int removed) { removed=0;return bp; }
+    }
+}
+namespace BrilliantSkies.Ftd.Avatar.Build
+{
+    namespace Marker { public enum MirrorPlane { forwardup } }
+    public struct MirrorInfo { public static MirrorInfo none; public MirrorInfo(Marker.MirrorPlane plane){} }
+    public struct MirrorCopy { public MirrorCopy(bool a,bool b){} }
+    public struct MirrorImage {public Vector3i Pos; public Quaternion Rot; public ItemDefinition Item;}
+    public struct MirrorSet { public static MirrorSet none; public MirrorSet(MirrorInfo a,MirrorInfo b){}
+        public MirrorImage ReflectBlock(MirrorCopy copy,Vector3i p,Quaternion q,ItemDefinition item)=>default; }
+    public static class BuildChecks
+    {
+        public static bool CheckResourceCost(ObjectId team, Vector3 p, ItemDefinition item) => item!=null;
+        public static bool CheckResourceCost(ObjectId team, Vector3 p, float materials) => default;
+        public static bool CheckWithBlockWhetherItCanBePlaced(ItemDefinition item,AllConstruct grid) => item!=null;
+        public static bool CanIPlaceHere(AllConstruct c,Vector3i p,Quaternion q,ItemDefinition item) => item!=null;
+        public static bool LongBlockInterferenceChecker(AllConstruct c,Vector3i p,Quaternion q,ItemDefinition i,bool height) => default;
+    }
+}
+public enum BlockMaterial { Metal, Alloy, Wood, HeavyArmour, Stone, Glass, Lead, Rubber, ReinforcedWood, NumberOfEntries }
+public class ArmorRefitVariants
+{
+    public static ArmorRefitVariants FromLoadedItems() => new ArmorRefitVariants();
+    public int MaterialOf(ItemDefinition item) => -1;
+}
+public class ArmorRefitRequest
+{
+    public ArmorRefitRequest(MainConstruct ship, BlockMaterial from, BlockMaterial to, int a, int b, int limit, bool deco) {}
+}
+public static class ArmorRefitter
+{
+    public static BrilliantSkies.Ftd.Avatar.Build.UndoRedo.ArmorRefitPlan Plan(ArmorRefitRequest request) => null;
+}
+namespace BrilliantSkies.Ftd.Avatar.Build.UndoRedo
+{
+    public class EraseAreaCommand : Command
+    {
+        readonly AllConstruct grid;
+        readonly Vector3i min,max;
+        readonly List<Block> removed=new List<Block>();
+        public EraseAreaCommand(AllConstruct grid, Vector3i min, Vector3i max, MirrorSet mirror)
+        { this.grid=grid; this.min=min; this.max=max; }
+        public override void Apply()
+        {
+            var cells=grid.AllBasicsRestricted.Cells;
+            foreach (var block in new HashSet<Block>(cells.Values))
+            {
+                var p=block.LocalPosition;
+                if (p.x<min.x || p.x>max.x || p.y<min.y || p.y>max.y || p.z<min.z || p.z>max.z) continue;
+                foreach (var cell in block.LocalPositions) cells.Remove(cell);
+                block.IsDeleted=true;
+                removed.Add(block);
+            }
+            grid.Main.undoRedo.Container.Current=this;
+            grid.Damage.DoDamageCalcs=true;
+        }
+        public void Restore()
+        {
+            foreach (var b in removed)
+            {
+                b.IsDeleted=false;
+                foreach (var cell in b.LocalPositions) grid.AllBasicsRestricted.Cells.Add(cell,b);
+            }
+            grid.Main.undoRedo.Container.Current=null;
+        }
+    }
+    public class ArmorRefitCommand : Command
+    {
+        public ArmorRefitCommand(ArmorRefitRequest request) {}
+    }
+    public class ArmorRefitPlan
+    {
+        public List<ArmorRefitGroup> Groups = new List<ArmorRefitGroup>();
+        public int BlockCount;
+        public bool OutOfMaterial;
+    }
+    public class SafeConstruct
+    {
+        public AllConstruct Grid;
+        public bool TryGet(out AllConstruct grid, MainConstruct main) { grid=Grid; return grid!=null; }
+    }
+    public class ArmorRefitGroup
+    {
+        public SafeConstruct Construct = new SafeConstruct();
+        public List<object> Decorations=new List<object>(), Mimics=new List<object>();
+        public List<RefittedBlock> Blocks=new List<RefittedBlock>();
+    }
+    public class RefittedBlockVersion
+    {
+        public ItemDefinition Item;
+        public int Color;
+    }
+    public class RefittedBlock
+    {
+        public Vector3i Position;
+        public Quaternion Rotation;
+        public RefittedBlockVersion Original=new RefittedBlockVersion(), Refit=new RefittedBlockVersion();
+    }
+    public interface ICommand
+    {
+        IConnectionData Owner {get;}
+        ICommand Next {get;}
+        void Apply();
+    }
+    public abstract class Command : ICommand
+    {
+        public IConnectionData Owner => default;
+        public ICommand Next => default;
+        public virtual void Apply() {}
+    }
+    public class PlaceBlockCommand : Command
+    {
+        public PlaceBlockCommand(AllConstruct c,Vector3i p,Quaternion q,ItemDefinition item,int color,MirrorSet mirror) {}
+    }
+    public class ReplaceBlockCommand : Command
+    {
+        public ReplaceBlockCommand(AllConstruct c,Vector3i p,Quaternion q,ItemDefinition item,int color,MirrorSet mirror) {}
+    }
+    public class RemoveBlockCommand : Command
+    {
+        public RemoveBlockCommand(AllConstruct c,Vector3i p,MirrorSet mirror) {}
+    }
+    public class PrefabCommand : Command
+    {
+        public PrefabCommand(Blueprint bp,AllConstruct grid,Vector3i p,Quaternion q,MirrorSet mirror) {}
+        public bool Done;
+        public int BlockCount;
+        public IList<Vector3i> PlacedBlocks;
+        public IReadOnlyList<object> PlacedOnTwins;
+        public IList<object> PlacedDecorations;
+    }
+    public interface IUndoRedoModule
+    {
+        UndoRedoContainer Container {get;}
+        bool CanUndo();
+        void Undo();
+    }
+    public class UndoRedoModuleHost : IUndoRedoModule
+    {
+        public UndoRedoContainer Container {get;} =new UndoRedoContainer();
+        public bool CanUndo() => Container.Current is EraseAreaCommand;
+        public void Undo() => ((EraseAreaCommand)Container.Current).Restore();
+    }
+    public class UndoRedoContainer
+    {
+        public ICommand Current;
+        public ICommand GetCurrentCommand() => Current;
+        public ICommand GetNextCommand() => default;
+    }
+}
+namespace BrilliantSkies.DataManagement.Vars
+{
+    public class Var<T> { public T Us, Initial; public bool Locked; }
+    public class VarFloatClamp : Var<float> { public float Min, Max; }
+}
+public class WoodBlock : Block {}
+
+// Native configuration, telemetry and save surface added in 0.5.
+public class HitCounter { public int ShotsFired,ShotsHit; }
+public enum ShellModuleType { PropellantCasing }
+public class ShellModule { public ShellModuleType Type; public bool IsDeprecated; }
+public class ShellDesignDraft
+{
+    public List<ShellModule> Modules;
+    public List<object> Params;
+    public bool IsValid;
+    public static ShellDesignDraft Of(ShellModuleType[] t)=>default;
+}
+public class ShellModel { public Propellant Propellant; }
+public class Propellant
+{
+    public float MaxRailDraw,CooldownTime, IntakeTime, TotalLength, MuzzleVelocity;
+    public float GetRecoil(float e)=>0;
+}
+public class IAmmoController
+{
+    public string ShellName;
+    public bool HasModel;
+    public ShellModel GetShellAtDiameter(float gauge)=>default;
+}
+public class ConstructApsShellManager : IAmmoController
+{
+    public uint Index;
+    public Var<string> ShellNameInput;
+    public Var<int> PartCountInput;
+    public List<ShellModule> GetPartList()=>default;
+    public void ApplyDesign(List<object> p) {}
+}
+public class Shells
+{
+    public int ShellCount,MaxShellCount;
+    public ConstructApsShellManager AddShell()=>default;
+    public ConstructApsShellManager GetShellByArrayIndex(int i)=>default;
+    public void RemoveShell(IAmmoController c) {}
+}
+public enum ArcType { Default }
+public class AdvCannonData
+{
+    public Var<bool> AllowRailgunSpin;
+    public Var<float> DontFireBelow,UntouchableReserve,DesiredGauge, MaxFireRatePerMinute, IdleAzimuth, IdleElevation, EnergyToUse, FractionForAccuracy;
+    public Var<int> BarrelCount;
+    public Var<bool> ForceDesiredGauge, AllowBarrelSpin, InvertSpinDirection, DisableBarrelReciprocation, AllowSemiChargedRailFiring;
+    public VarFloatClamp BarrelSpacing;
+    public Var<ArcType> AimingArcType;
+}
+public class ICannonBarrelSystem { public int BarrelCount,BarrelLength,Coolers; }
+namespace BrilliantSkies.Ftd.AdvancedCannons { public static class AdvCannonConstants { public static float CoolerMultiplierIncrease; } }
+public class CannonMultiBarrelSystem : ICannonBarrelSystem
+{
+    public float CooldownFactor;
+    public float MultiBarrelCoolingPenalty()=>1;
+    public float BarrelDiameterCoolerModifier()=>1;
+    public float BarrelCountCoolerFactor()=>1;
+    public float VentCoolingMultiplier()=>1;
+}
+public class AdvCannon5way : AdvCannonVenting {}
+public class AdvCannon4way : AdvCannonVenting {}
+public class AdvCannonComponent : Block { public bool LinkedUp; public ApsNode Node; }
+public class AdvCannonAmmoIntake : AdvCannonComponent { public float LoadingTimeFactor; public ConnectionInfo Info; }
+public class AdvCannonAmmoClip : AdvCannonComponent { public Container ShellContainer; }
+public class AdvCannonVenting : AdvCannonComponent {}
+public class AdvCannonGaugeIncrease : AdvCannonComponent {}
+public class AdvCannonBarrel : AdvCannonComponent {}
+public class ConnectionInfo { public IAmmoController Controller; public Var<Vector3i> LocalPosition; public Var<int> ConnectionLevel; }
+public class ShellRackCollection { public List<IShellRackModel> Racks; public int ShellCount; public int ShellCapacity()=>0; }
+public class IShellRackModel
+{
+    public bool IsFiringPiece,ReadyToLoad;
+    public int ShellCount,ShellCapacity;
+    public float LengthCapacity;
+    public List<AdvCannonAmmoIntake> Intakes;
+    public List<Container> Containers;
+    public float MaxRpm(ShellModel s,bool b)=>0;
+}
+public class Container
+{
+    public int ShellCount,MaximumShellCount;
+    public IShellRackModel Rack;
+    public AdvCannonAmmoClip AmmoClip;
+    public Vector3i OrientationToAutoloader;
+}
+
+namespace BrilliantSkies.Ftd.Missiles
+{
+    public class MissileSize { public static MissileSize S,M,L,H; public float Diameter; }
+    namespace Components
+    {
+        public enum enumMissileComponentType { None }
+        public enum enumMissileComponentCategory { Nose }
+        public class MissileComponent
+        {
+            public string Name;
+            public enumMissileComponentType componentType;
+            public enumMissileComponentCategory Category;
+            public Ui.UIParameterBag parameters;
+            public string GetWarning(Blueprints.MissileBlueprint b)=>default;
+            public bool CanBePlaced(Blueprints.MissileBlueprint b,int i)=>false;
+            public void SetParameterValue(int j,float v) {}
+        }
+        public class MissileBody : MissileComponent {}
+    }
+    namespace Ui
+    {
+        public class UIParameterBag
+        {
+            public UIParameterBag(uint i) {}
+            public Var<int> ModuleType;
+            public Var<Color> SmokeColor,FlameColor;
+            public int Count;
+            public UIParameter this[int i]=>default;
+        }
+        public class UIParameter : VarFloatClamp { public string Name; public float Value, Step; }
+    }
+    namespace Blueprints
+    {
+        public class MissileBlueprint
+        {
+            public MissileSize Size;
+            public List<Components.MissileComponent> Components;
+            public float MaterialCost,ReloadTime,LifeTime,Fuel,Thrust,ThrustWater,FuelPerSec;
+            public MissileBlueprint Copy()=>default;
+        }
+    }
+}
+public static class R_Missiles
+{
+    public static List<BrilliantSkies.Ftd.Missiles.Components.MissileComponent> GetComponentsForCategory(
+        BrilliantSkies.Ftd.Missiles.Components.enumMissileComponentCategory c)=>default;
+    public static BrilliantSkies.Ftd.Missiles.Components.MissileComponent GetNewMissileComponent(
+        BrilliantSkies.Ftd.Missiles.Components.enumMissileComponentType t,BrilliantSkies.Ftd.Missiles.MissileSize s,
+        BrilliantSkies.Ftd.Missiles.Ui.UIParameterBag p)=>default;
+}
+public class MissileControl : ConstructableWeapon { public MissileNode Node; public CantFireReason ReadyReasonNow; }
+public class MissileNode { public MissileControl GoverningBlock; public List<LaunchpadAbstract> launchPads; public List<Block> IFF; }
+public class MissileBlockComponent : Block { public MissileNode Node; public bool LinkedUp; }
+public class MissileBlueprintBuilder
+{
+    public int ComponentCount;
+    public void ApplyBlueprint(BrilliantSkies.Ftd.Missiles.Blueprints.MissileBlueprint b,bool x) {}
+}
+public class LaunchpadAbstract : MissileBlockComponent
+{
+    public BrilliantSkies.Ftd.Missiles.MissileSize Size;
+    public BrilliantSkies.Ftd.Missiles.Blueprints.MissileBlueprint MissileBlueprint;
+    public MissileBlueprintBuilder BlueprintBuilder;
+    public bool HasMissingGantry, Loaded;
+    public float NextReloadTime;
+    public Vector3 NosePosition;
+    public HitCounter HitCounter;
+    public int TubeCount;
+    public List<object> MissileTubes;
+    public bool TubeLoaded(int i)=>false;
+}
+namespace BrilliantSkies.Ai
+{
+    public enum MovementType { Off }
+    public enum FiringType { Off }
+    public enum AiRoutineType { Behaviour,Manoeuvre }
+    public enum Mode { Both }
+    public class AiMasterPack
+    {
+        public Var<uint> SelectedManoeuvreId, SelectedBehaviourId;
+        public Var<MovementType> Movement;
+        public Var<FiringType> Firing;
+        public List<Modules.AiBaseAbstract> PackagesNotBeingRemoved;
+        public bool GetSelectedManoeuvre(out Modules.AiBaseAbstract ai) { ai=null;return false; }
+        public bool GetSelectedBehaviour(out Modules.AiBaseAbstract ai) { ai=null;return false; }
+        public void NewPackage(Modules.AiBaseAbstract value) {}
+        public Capacity RoutineAvailability;
+        public Adjustments Adjustments;
+    }
+    public class Capacity { public bool WouldFit(uint n)=>false; }
+    public class Adjustments
+    {
+        public VarFloatClamp TurningCircle,WaterDepthRequired,TerrainPredictionTime,MinimumAltitudeAboveLand,MinimumAltitudeAboveWater,MaximumAltitude;
+        public Var<Mode> AltReferenceType,NewCollisionAvoidSettings;
+        public Var<bool> AllowReverse;
+        public string DescribePathingHeightsAndDepths()=>default;
+    }
+    namespace Modules
+    {
+        public class AiBaseAbstract { public uint UniqueId; public AiRoutineType RoutineType; }
+        namespace Behaviour
+        {
+            public class BehaviourCircleAtDistance : AiBaseAbstract
+            {
+                public VarFloatClamp DistanceToMaintain,MinApproachAngle,MaxRetreatAngle;
+                public Var<Mode> PreferredSide;
+            }
+        }
+        namespace Manoeuvre
+        {
+            public class ManoeuvreAirplane : AiBaseAbstract {}
+            public class ManoeuvreHover : AiBaseAbstract {}
+            namespace Examples { public class ManoeuvreSixAxis : AiBaseAbstract {} }
+        }
+        namespace Manoeuvre.Examples.Ftd
+        {
+            public class LandManoeuvre : AiBaseAbstract {}
+            public class ShipManoeuvre : AiBaseAbstract
+            {
+                public VarFloatClamp StopWithin,SlowsOverTheLast,SetsOffAgainAt,IdealPitch;
+                public Var<bool> AllowHover;
+                public float CircleSeen;
+            }
+        }
+    }
+}
+namespace BrilliantSkies.DataManagement.DataOwnerInterfaces
+{
+    public interface ISaveableDataOwner { BrilliantSkies.DataManagement.Serialisation.SuperSaver SaveRented(); }
+}
+namespace BrilliantSkies.DataManagement.Serialisation
+{
+    public class SuperSaver:IDisposable
+    {
+        public bool AnythingWritten;
+        public byte[] SerialiseToNewArray(ulong id,byte bytes)=>default;
+        public void Dispose(){}
+    }
+    public class SuperLoader:IDisposable
+    {
+        public static SuperLoader Rent()=>default;
+        public ulong Deserialise(byte[] data,ref uint offset,byte bytes)=>0;
+        public void Dispose(){}
+    }
+}
+namespace BrilliantSkies.Core.Serialisation.Bytes
+{
+    public class ByteConversion { public static void ConvertInAnUnsignedInt(byte[] data,uint offset,byte count,ulong value){} }
+}
+public class Block
+{
+    public AllConstruct ParentConstruct;
+    public Vector3i LocalPosition, LocalForward, LocalUp;
+    public Vector3i[] LocalPositions;
+    public Vector3 LocalPositionInMainConstruct;
+    public Quaternion LocalRotation;
+    public ItemDefinition item;
+    public bool IsAlive, IsDeleted, IsConstructRoot;
+    public float CurrentHealth, MaximumHealth;
+    public bool Repairable;
+    public object GetScheduledForRepair()=>null;
+    public int LocalPositionsCount, itemNumber, color;
+    public IdSet IdSet;
+    public bool CanIRemoveBlock() => IsAlive && !IsDeleted && !IsConstructRoot;
+    public float GetHealthFraction() => MaximumHealth>0 ? CurrentHealth/MaximumHealth : 0;
+    public AllConstruct GetConstructableOrSubConstructable() => ParentConstruct;
+    public bool AccessibleSupportedFromArrayDirection(Vector3i dir,out bool support,bool check)
+    { support=false;return true; }
+}
+public static class RemovalFixture
+{
+    public static MainConstruct LiveBridge()
+    {
+        var ship=Bridges();
+        GAME_STATE.HasTeam=true;
+        GAME_STATE.MyTeam=ship.Team=new ObjectId { Id=1 };
+        ship.Force=new Force { Id=new ObjectId { Id=88 },C=ship,IsInPlay=true,FactionId=ship.Team };
+        ForceManager.Instance=new ForceManager { forces=new List<Force>{ship.Force} };
+        ship.Main=ship;
+        ship.AllBasics=ship.AllBasicsRestricted;
+        ship.Item=At(ship,0,0).item;
+        ship.Item.ExtraSettings.StructuralComponent=true;
+        foreach (var b in ship.AllBasics.Cells.Values)
+        {
+            b.CurrentHealth=b.MaximumHealth=10;
+            b.IdSet=new IdSet { Name=new Var<string>(),IgnoreFacesRestriction=new Var<bool>() };
+        }
+        ship.undoRedo=new UndoRedoModuleHost();
+        ship.Damage=new Damage();
+        StaticPlayers.localPlayer=new object();
+        cBuild.Active=new cBuild();
+        InstanceSpecification.i=new InstanceSpecification { Header=new InstanceHeader { IsSinglePlayerDesigner=true,
+            CommonSettings=new BrilliantSkies.Ftd.Planets.Instances.Headers.InstanceConstants() }};
+        return ship;
+    }
+
+    public static MainConstruct Bridges()
+    {
+        var ship=Ship();
+        var basics=ship.AllBasicsRestricted;
+        var item=basics.Cells[new Vector3i(0,0,0)].item;
+        basics.Cells.Clear();
+        for (int x=0;x<=2;x++)
+        for (int y=0;y<=1;y++)
+        {
+            var p=new Vector3i(x,y,0);
+            basics.Cells.Add(p,new Block { ParentConstruct=ship, LocalPosition=p, item=item,
+                LocalPositions=new[]{p},LocalPositionsCount=1, IsAlive=true });
+        }
+        return ship;
+    }
+    public static Block At(MainConstruct ship,int x,int y) =>
+        ship.AllBasicsRestricted.Cells[new Vector3i(x,y,0)];
+
+    public static ArmorRefitPlan Plan(MainConstruct ship,Block[] targets,ItemDefinition item)
+    {
+        var group=new ArmorRefitGroup();
+        group.Construct.Grid=ship;
+        foreach (var b in targets)
+            group.Blocks.Add(new RefittedBlock { Position=b.LocalPosition, Original=new RefittedBlockVersion { Item=b.item },
+                Refit=new RefittedBlockVersion { Item=item } });
+        return new ArmorRefitPlan { BlockCount=targets.Length, Groups={ group } };
+    }
+
+    public static MainConstruct Ship()
+    {
+        var ship=new MainConstruct { IsMain=true,AllBasicsRestricted=new Basics(),DecorationsRestricted=new Decorations() };
+        ItemDefinition Item(string name,int n)=>new ItemDefinition {
+            ComponentId=new Id { Guid=Guid.NewGuid(),Name=name },SizeInfo=new Size {ArrayPositionsUsed=n},
+            ExtraSettings=new Extra(),AttachDirections=new Faces { Left=true,Right=true },SupportDirections=new Faces() };
+        var baseItem=Item("Support",1);
+        var beam=Item("Beam",2);
+        BrilliantSkies.Modding.Configured.i=new BrilliantSkies.Modding.Configured {
+            Catalog=new BrilliantSkies.Modding.Containers.ModificationComponentContainerItem {
+                Components=new List<ItemDefinition>{baseItem,beam} } };
+        void Place(int x,ItemDefinition item)
+        {
+            var block=new Block { ParentConstruct=ship,LocalPosition=new Vector3i(x,0,0),item=item,IsAlive=true,
+                LocalPositionsCount=item.SizeInfo.ArrayPositionsUsed,LocalPositions=new Vector3i[item.SizeInfo.ArrayPositionsUsed] };
+            for(int i=0;i<block.LocalPositionsCount;i++)
+            {
+                var pos=block.LocalPositions[i]=new Vector3i(x+i,0,0);
+                ship.AllBasicsRestricted.Cells[pos]=block;
+            }
+        }
+        Place(0,baseItem);
+        Place(1,beam);
+        Place(3,beam);
+        return ship;
+    }
+}
+public class IdSet { public Var<bool> IgnoreFacesRestriction; public Var<string> Name; }
+public enum AirPumpRecalcReason { None }
+public class AirPump : Block
+{
+    public AirPumpRecalcReason RecalculationNeeded;
+    public float FloodedFraction, FloodedVolume, FullVolumeProvidingBuoyancy;
+    public int UnderwaterLeaks;
+    public bool IsTurnedOn() => default;
+}
+public class WeaponSettings
+{
+    public Var<int> WeaponSlotMask, Priority;
+    public VarFloatClamp RequiredAccuracy, FiringDelay, RotationSpeedLimitation, IdleAzimuth, IdleElevation, MaximumFireRate;
+    public Var<bool> LockAzimuth, LockElevation;
+}
+public class ConstructableWeapon : Block
+{
+    public WeaponSettings WeaponData;
+    public int WeaponSlotMask;
+    public float TimeSinceFired;
+    public float GetAmmoPerSec() => default;
+    public bool IsBeingControlled() => default;
+    public bool IsControlLocal() => default;
+}
+public class Turrets : ConstructableWeapon {}
+public class Turret360Precision : Turrets { public WeaponSettings TurretData; }
+public class WorldWarCannonBase : ConstructableWeapon { public WeaponSettings SWData; public int LoadedShellCount; }
+public class AdvCannonFiringPiece : ConstructableWeapon
+{
+    public bool APSLoaded, APSBarrelLoaded;
+    public ApsNode Node;
+    public void SetForcedDesiredGauge(bool v) { Data.ForceDesiredGauge.Us=v; }
+    public AdvCannonData Data;
+    public float APSShellDiameter, APSInaccuracy;
+    public ICannonBarrelSystem BarrelSystem;
+    public float GetSpeed()=>0;
+    public float RateOfFire(ShellModel s,bool b)=>0;
+}
+public class ApsNode
+{
+    public AdvCannonFiringPiece GoverningBlock;
+    public List<Block> BarrelBlocks;
+    public List<AdvCannonAmmoIntake> intakes;
+    public ShellRackCollection ShellRacks;
+    public float HydraulicCapacity, HydraulicRefresh;
+    public int nGaugeIncreases;
+    public bool HasEnoughGaugeIncreases;
+}
+public class Sensor : Block { public bool LinkedUp; }
+public class AIMainframe : Block
+{
+    public BrilliantSkies.Ai.AiMasterPack Pack;
+    public int AIMainframeTotalGPPFree, AIMainframeTotalGPPNeeded, AIMainframeTotalGPP;
+    public AiNode Node;
+}
+public class AiNode { public List<Sensor> DetectionComponents; }
+public enum CantFireReason { None }
+public class PIDGP : Block
+{
+    public static void SetPointRange(Input input,out float min,out float max,out float step) { min=max=step=0; }
+    public enum Input { Unknown }
+    public enum Output { Unknown }
+    public class Variables { public Var<Input> InputType; public Var<Output> OutputType; }
+    public Variables Data;
+    public ControllerData Controller;
+    public enum Mode { Unknown }
+    public class ControllerData
+    {
+        public Var<Mode> Type;
+        public Var<bool> FakeSetPointInUse;
+        public Var<float> FakeSetPoint, kP, kI, kD;
+        public ControllerData Pid;
+    }
+}
+namespace BrilliantSkies.Blocks.Ai.WeaponControl
+{
+    public class AiWeaponControlBlock : Block
+    {
+        public WeaponSettings Data;
+        public bool LinkedUp;
+        public int Priority;
+        public ControlledWeapons Weapons;
+    }
+    public class ControlledWeapons
+    {
+        public int Count;
+        public bool Contains(ConstructableWeapon weapon) => default;
+        public IEnumerable<ConstructableWeapon> GetEnumerator() => default;
+    }
+    public class AILocalWeaponControl : AiWeaponControlBlock
+    {
+        public bool LWCHasATarget;
+        public CantFireReport CantFireReasons;
+    }
+    public class CantFireReport
+    {
+        public void CopyTo(List<CantFireReason> reasons) {}
+        public bool FiredAny;
+    }
+}

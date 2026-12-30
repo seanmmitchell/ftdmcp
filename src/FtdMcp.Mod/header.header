@@ -1,0 +1,9 @@
+{
+  "Authors": "FtdMcp",
+  "Version": "00000000-0000-0000-0000-000000000000",
+  "ComponentId": {
+    "Guid": "482d184b-b0e1-4d16-aeca-153918bbbddd",
+    "Name": "FtD MCP"
+  },
+  "Description": "Build and inspect personal ships in Designer with native block commands, voice approval and MCP."
+}

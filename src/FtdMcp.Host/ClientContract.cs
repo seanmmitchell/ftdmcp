@@ -1,0 +1,297 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using FtdMcp.Core;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Protocol;
+
+namespace FtdMcp.Host;
+
+// The same boundary serves stdio and HTTP. Keep text content compatible with
+// existing callers and serve a short structured summary without duplicating large meshes or receipts.
+public static class ClientContract
+{
+    public static IMcpServerBuilder WithBuilderContract(this IMcpServerBuilder server) =>
+        server.WithRequestFilters(filters =>
+        {
+            filters.AddListToolsFilter(next=>async (context,ct)=>
+            {
+                var result=await next(context,ct);
+                result.Tools=result.Tools.Select(Describe).ToList();
+                return result;
+            });
+            filters.AddCallToolFilter(next=>async (context,ct)=>
+                Report(context.Params?.Name??"",await next(context,ct)));
+        });
+
+    // Don't mutate the SDK's shared tool object. Concurrent HTTP requests can use it.
+    public static Tool Describe(Tool source)
+    {
+        var schema=JsonNode.Parse(source.InputSchema.GetRawText())!.AsObject();
+        DescribeFields(source.Name,schema);
+        var hints=source.Annotations;
+        if (source.Name is "inspect_systems" or "commission_ship")
+            hints=new ToolAnnotations { ReadOnlyHint=false, DestructiveHint=false, OpenWorldHint=false };
+        return new Tool
+        {
+            Name=source.Name,Title=source.Title,Description=source.Description,
+            Annotations=hints,Icons=source.Icons,Meta=source.Meta,
+            InputSchema=JsonSerializer.SerializeToElement(schema), OutputSchema=source.OutputSchema
+        };
+    }
+
+    private static void DescribeFields(string tool,JsonObject schema)
+    {
+        if (schema["properties"] is not JsonObject fields) return;
+        foreach (var (key,node) in fields)
+        {
+            if (node is not JsonObject field) continue;
+            field["description"]??=Description(tool,key);
+            if (key is "cell" or "min" or "max" or "attachTo" or "destination" or "controllerCell" or "mainframeCell")
+            {
+                field["minItems"]=3;
+                field["maxItems"]=3;
+            }
+            if (key=="cells" && field["items"] is JsonObject point)
+            {
+                point["minItems"]=3;
+                point["maxItems"]=3;
+                if (tool=="preview_edit") { field["minItems"]=1; field["maxItems"]=8192; }
+            }
+            if (key=="rotation") { field["minimum"]=0; field["maximum"]=23; }
+            if (key is "offset" or "budget" or "part" or "since") field["minimum"]=0;
+            if (key=="parts") field["minimum"]=1;
+            if (key is "yawAssist" or "maxYawAssist" or "surfaceScale") { field["minimum"]=0; field["maximum"]=1; }
+            if (key=="wheelSteeringAngle") { field["minimum"]=0; field["maximum"]=90; }
+            if (key=="sampleSeconds") { field["minimum"]=2; field["maximum"]=120; }
+            if (key=="reservePercent") { field["minimum"]=0; field["maximum"]=100; }
+            if (key=="durationSeconds") { field["minimum"]=1; field["maximum"]=300; }
+            string? choices=(tool,key) switch
+            {
+                (_,"vehicleProfile" or "profile")=>"surface_ship hydrofoil submarine aircraft hovercraft land",
+                (_,"manualController")=>"waterSimple air",
+                (_,"action")=>"place rotate remove replace configure prefab",
+                ("inspect_geometry","view")=>"plan profile section",
+                ("adjust_ship","adjustment")=>"longer shorter wider narrower",
+                ("design_brief","mode")=>"read set clear copy load",
+                ("restore_design","mode")=>"capture plan",
+                ("combat_telemetry","mode")=>"start read stop reset",
+                ("preview_deck","material")=>"metal wood alloy",
+                ("fair_hull","material")=>"alloy metal",
+                _=>null
+            };
+            if (choices!=null)
+            {
+                var values=JsonSerializer.SerializeToNode(choices.Split(' '))!.AsArray();
+                if (field["type"] is JsonArray types && types.Any(t=>t?.ToString()=="null")) values.Add(null);
+                field["enum"]=values;
+            }
+            DescribeFields(tool,field);
+            if (field["items"] is JsonObject items) DescribeFields(tool,items);
+        }
+    }
+
+    private static string Description(string tool,string key)=>key switch
+    {
+        "target"=>"Target returned by inspect_construct. Refresh after focus changes.",
+        "shipId"=>"Live team ship ID from list_ships. Refresh after reload.",
+        "ships"=>"Each member takes exactly one of designId, fileId or shipId.",
+        "fileId"=>"Current personal blueprint ID from list_blueprints.",
+        "designId"=>"Fleet preset ID from list_schematics.",
+        "sourceShipId"=>"Live ship whose brief should be copied.",
+        "previewId"=>"Exact ID of the current reviewed preview. Adjustments issue a new ID.",
+        "operationId"=>"Stable ID for this operation. Reuse on retry or verification.",
+        "originalId"=>"Completed original operation ID to undo on this ship.",
+        "originalIds"=>"Additional completed operation IDs for the same ship and session.",
+        "stepKeys"=>"Limit undo to these original step keys. Preview eligibility first.",
+        "tuningOnly"=>"Restrict undo to eligible tuning changes.",
+        "previewOnly"=>"Estimate reversible steps without executing undo.",
+        "part"=>"Zero-based upload part index. Omit both part fields for automatic staging.",
+        "parts"=>"Total parts for this plan. Use a stable operationId across all parts.",
+        "since"=>"Previous edit_status Cursor for fetching subsequent recovery reports.",
+        "adaptivePlan"=>"Explicit local adjustment policy to include in the review. Omit to grant no adaptive actions.",
+        "tuning"=>"Proposed vehicle-wide drive and steering limits. Omit to skip drive planning.",
+        "promoteTuning"=>"Requires explicit approval to adopt these temporary settings as the saved baseline.",
+        "tuningRevision"=>"Reviewed tuning revision required for promoting temporary adjustments.",
+        "drives"=>"Specific drive roots permitted to adapt. Review every target.",
+        "exclude"=>"Drive roots excluded from tuning.",
+        "yawAssist"=>"Requested differential steering strength from 0 to 1.",
+        "maxYawAssist"=>"Upper bound on yaw assistance from 0 to 1.",
+        "targetTurnRate"=>"Target heading change in degrees per second. Requires maxYawAssist.",
+        "sampleSeconds"=>"Sampling interval in seconds, 2–120.",
+        "minPowerFraction"=>"Minimum fraction of baseline power, greater than 0 through 1.",
+        "maxPowerFraction"=>"Maximum fraction of baseline power, 1–2.",
+        "powerLimit"=>"Maximum requested native power scale. Positive and at most 100.",
+        "wheelSteeringAngle"=>"Maximum wheel steering angle in degrees, 0–90.",
+        "surfaceScale"=>"Control surface response from 0 to 1.",
+        "planId"=>"ID of the linked build plan on this ship.",
+        "confirmSession"=>"True only after explicit player approval for this ship.",
+        "editApproved"=>"Approved changes to existing work, subject to session and host permissions.",
+        "confirmSave"=>"Explicit confirmation to save this named copy.",
+        "confirmSnapshot"=>"Explicit approval to capture this grid baseline.",
+        "requestHost"=>"Guest proposal only. Requires 1–16 explicit operations and host confirmation.",
+        "revoke"=>"End this ship's editing grant and cancel unsent steps.",
+        "override"=>"Bypass the fleet preview quantity and block budgets for this request.",
+        "allowClearFirst"=>"Permit planning removals before replacements. Check risk of gaps.",
+        "grid"=>"Grid ID from inspect_systems. Defaults to the main hull.",
+        "min"=>"Inclusive minimum grid cell [x,y,z] in metres.",
+        "max"=>"Inclusive maximum grid cell [x,y,z] in metres.",
+        "cell"=>tool=="fit_propulsion"?"Starboard propeller anchor [x,y,z] in metres.":"Local grid cell [x,y,z] in metres. Use a block root for edits.",
+        "cells"=>"Local [x,y,z] cells. Repeated hits on a multi-cell block count once.",
+        "allBlocks"=>"True only to select all complete blocks in the box. Omit block.",
+        "remove"=>"Bulk removal instead of operations. Use cells or min/max with block or allBlocks.",
+        "replace"=>"Bulk replacement instead of operations. Include withBlock and a source selection.",
+        "withBlock"=>"Exact installed name or GUID of the target block with matching footprint.",
+        "destination"=>"New minimum corner of the assembly [x,y,z] in grid metres.",
+        "block"=>"Exact installed item name or GUID from search_blocks.",
+        "build"=>"Enter native build mode after selecting the ship.",
+        "controllerCell"=>"Manual helm root on the main grid [x,y,z].",
+        "mainframeCell"=>"AI mainframe root on the main grid [x,y,z].",
+        "attachTo"=>"Target grid cell [x,y,z] for a connector orientation.",
+        "rotation"=>"Native rotation index 0–23. Omit when using orientation.",
+        "orientation"=>"Named alignment such as connector or outward. Supply attachTo where needed.",
+        "facing"=>"Local direction such as forward, aft, up, down, port or starboard.",
+        "expectedBlock"=>"Block identity and state from inspect_region. Reject changed targets.",
+        "expectedRevision"=>"Guard the target and neighbors using the returned block revision.",
+        "operations"=>"Ordered edit steps. Use dependsOn for prerequisites and batch related changes.",
+        "key"=>"Unique step ID within this batch, up to 64 characters.",
+        "action"=>"Native edit action for this step.",
+        "priority"=>"Higher values run first after prerequisites are met.",
+        "dependsOn"=>"Keys of steps that must first verify successfully.",
+        "color"=>"Palette index 0–31 for new placements.",
+        "budget"=>"Maximum material expenditure across this operation.",
+        "offset"=>"Zero-based page start. Use the preceding NextOffset.",
+        "pageToken"=>"Stable region page token from the previous response. Keep the original filters and revision.",
+        "summary"=>"Compact progress and exceptions. Omit for full readback.",
+        "revision"=>"Previous revision from the same inspection and filters.",
+        "snapshotId"=>"Baseline ID returned by restore_design on this live grid.",
+        "assembly"=>"Saved assembly name from list_assemblies.",
+        "name"=>"Name of this copy or saved assembly.",
+        "beam"=>"Hull beam in metres.",
+        "length"=>"Length in metres.",
+        "width"=>"Odd deck width in metres, 1–9.",
+        "material"=>"Construction material for this design.",
+        "adjustment"=>"Dimension change to the pending preset.",
+        "member"=>"One-based position in a pending fleet. Omit for a single preset.",
+        "requirements"=>"Constraints that this design or edit must respect.",
+        "limits"=>"Mandatory hull constraints for the ship.",
+        "fixedBeam"=>"Required beam in metres.",
+        "fixedLength"=>"Required hull length in metres.",
+        "minPadDiameter"=>"Smallest permitted mounting pad diameter in metres.",
+        "maxPumps"=>"Maximum number of air pumps.",
+        "vesselClass"=>"Requested vessel class for design assessment.",
+        "roundedHull"=>"Prefer rounded exterior surfaces.",
+        "walkable"=>"Assess crew access and passages.",
+        "preserveSymmetry"=>"Preserve mirrored placement about the centerline.",
+        "protectedMainframe"=>"Request protection for the AI mainframe.",
+        "minimumPowerReservePercent"=>"Desired engine power reserve from 0 to 100 percent.",
+        "repairBots"=>"Requested number of repair bots.",
+        "primaryWeaponSlot"=>"Requested primary weapon control slot.",
+        "clearCells"=>"Main grid cells [x,y,z] to keep unobstructed.",
+        "settings"=>"Requested configuration values as strings. Use describe_block for accepted keys.",
+        "query"=>tool=="inspect_systems"?"Comma-separated system sections. Omit for all.":"Filter results by name or search terms.",
+        "plan"=>"Optional planning action. Omit for ordinary inspection.",
+        "mode"=>"Select the action described by this tool. Review before changing stored state.",
+        "brief"=>"Complete design requirements and protected areas for this ship.",
+        "recipe"=>"Comma-separated missile component IDs or exact installed names.",
+        "slots"=>"Number of missile component slots.",
+        "size"=>"Missile size for the proposed recipe.",
+        "catalog"=>"Include available component IDs and ranges.",
+        "targetCoolingRpm"=>"Desired sustained rounds per minute for cooler planning.",
+        "durationSeconds"=>"Telemetry window in game seconds, 1–300.",
+        "view"=>"Projection axis for the inspected volume.",
+        "image"=>"Include an orthographic PNG with the text result.",
+        "centerX" or "centrelineX"=>"Grid centerline X coordinate in metres.",
+        "planeX"=>"Grid X coordinate of the mirror plane in metres.",
+        "transitionLength"=>"Requested hull transition length in metres, 1–4.",
+        "vehicleProfile" or "profile"=>"Vehicle type used for controller and AI planning.",
+        "manualController"=>"Native manual helm mode to propose.",
+        "targetFreeboard"=>"Desired deck height above the water in metres.",
+        "deckY"=>"Local Y coordinate of the deck in metres.",
+        "diameter"=>"Diameter of each propeller in metres, 1, 2 or 3.",
+        "reservePercent"=>"Keep this percentage of engine capacity available, 0–100.",
+        "powerScale"=>"Requested native drive scale. Omit for automatic budgeting.",
+        "circular"=>"Select the circular propeller variant where available.",
+        _=>string.Concat(key.Select(c=>char.IsUpper(c)?" "+char.ToLowerInvariant(c):c.ToString())).Trim()+"."
+    };
+
+    public static CallToolResult Report(string tool,CallToolResult result)
+    {
+        if (result.Content.FirstOrDefault() is not TextContentBlock text) return result;
+        if (!text.Text.TrimStart().StartsWith('{')) return result;
+        using var doc=JsonDocument.Parse(text.Text);
+        var data=doc.RootElement;
+        if (!data.TryGetProperty("Ok",out var ok)) return result;
+        bool failed=result.IsError==true || ok.ValueKind==JsonValueKind.False;
+        result.IsError=failed;
+        var summary=new JsonObject { ["ok"]=!failed, ["tool"]=tool };
+        if (data.TryGetProperty("AttemptedOperationId",out var attempted) && attempted.ValueKind==JsonValueKind.String)
+            summary["operationId"]=attempted.GetString();
+        string? message=data.TryGetProperty("Message",out var msg)?msg.GetString():null;
+        string? status=null;
+        bool unknownSteps=false;
+        if (data.TryGetProperty("Receipt",out var receipt) && receipt.ValueKind==JsonValueKind.Object)
+        {
+            if (receipt.TryGetProperty("Status",out var state)) status=state.GetString();
+            if (receipt.TryGetProperty("OperationId",out var id)) summary["operationId"]=id.GetString();
+            if (receipt.TryGetProperty("ShipId",out var ship) && !string.IsNullOrEmpty(ship.GetString()))
+                summary["shipId"]=ship.GetString();
+            if (receipt.TryGetProperty("Counts",out var counts) && counts.ValueKind==JsonValueKind.Object)
+            {
+                summary["counts"]=JsonNode.Parse(counts.GetRawText());
+                unknownSteps=counts.TryGetProperty("unknown",out var n) && n.GetInt32()>0;
+            }
+            if (receipt.TryGetProperty("Recoveries",out var recovered)) summary["recoveries"]=recovered.GetInt32();
+        }
+        if (data.TryGetProperty("PreviewId",out var preview)) summary["previewId"]=preview.GetString();
+        if (data.TryGetProperty("NextOffset",out var offset) && offset.ValueKind==JsonValueKind.Number)
+            summary["nextOffset"]=offset.GetInt32();
+        if (data.TryGetProperty("Cursor",out var cursor) && cursor.ValueKind==JsonValueKind.Number)
+            summary["cursor"]=cursor.GetInt64();
+        summary["status"]=status??(failed?"rejected":"ok");
+        summary["message"]=message;
+        if (status=="uploading" && !failed && data.TryGetProperty("Staged",out var staged) &&
+            data.TryGetProperty("Parts",out var parts))
+        {
+            summary["nextPart"]=staged.GetInt32();
+            summary["parts"]=parts.GetInt32();
+            summary["nextAction"]="Continue preview_edit with the same ID and unchanged parts, or cancel the upload. Do not apply yet.";
+        }
+        else if (status is "pending" or "preparing" or "waiting_materials" or "unknown" or "partial" || failed)
+        {
+            bool uncertain=status=="unknown" || unknownSteps || message?.StartsWith("No reply",StringComparison.Ordinal)==true;
+            summary["safeToReplay"]=false;
+            summary["nextAction"]=uncertain ?
+                "Inspect the ship and reconcile the original operation ID. Do not replay uncertain work." :
+                status is "pending" or "preparing" or "waiting_materials" ?
+                "Poll verify_edit using this operation ID." :
+                status=="partial" ?
+                "Review the counts and inspect individual results with verify_edit and summary=false. Do not replay the batch." :
+                "Check the reported reason, current ship and tool inputs before revising the request.";
+        }
+        if (tool is "inspect_construct" or "edit_status")
+        {
+            var diagnostics=new JsonObject
+            {
+                ["companionVersion"]=LiveOptions.Version, ["companionBuild"]=LiveOptions.BuildId,
+                ["expectedProtocol"]=LiveEdits.Protocol,
+                ["modVersion"]=data.TryGetProperty("ModVersion",out var v)?v.GetString():null,
+                ["modBuild"]=data.TryGetProperty("ModBuild",out var b)?b.GetString():null,
+                ["modProtocol"]=data.TryGetProperty("Protocol",out var protocol)?protocol.GetInt32():null
+            };
+            var compatible=diagnostics["modBuild"]?.ToString()==LiveOptions.BuildId &&
+                diagnostics["modVersion"]?.ToString()==LiveOptions.Version &&
+                diagnostics["modProtocol"]?.GetValue<int>()==LiveEdits.Protocol;
+            diagnostics["matched"]=compatible;
+            diagnostics["advertisedTools"]=ToolCount;
+            diagnostics["companionFeatures"]=new JsonArray("linkedPlans","recoveryReports","regionPaging",
+                "groupedUndo","adaptivePlan","bulkRemoval","bulkReplacement");
+            if (!compatible) diagnostics["guidance"]="Check the loaded mod and companion pair, then reconnect the MCP client to refresh discovery.";
+            summary["compatibility"]=diagnostics;
+        }
+        result.StructuredContent=JsonSerializer.SerializeToElement(summary);
+        return result;
+    }
+
+    private static readonly int ToolCount=typeof(BuilderTools).GetMethods().Count(m=>
+        m.IsDefined(typeof(ModelContextProtocol.Server.McpServerToolAttribute),false));
+}

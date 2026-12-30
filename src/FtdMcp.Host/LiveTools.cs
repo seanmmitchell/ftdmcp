@@ -1,0 +1,167 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using FtdMcp.Core;
+using ModelContextProtocol.Server;
+
+namespace FtdMcp.Host;
+
+public sealed partial class BuilderTools
+{
+    // Keep false, zero and empty collections. Absent optional fields would otherwise
+    // be repeated as null for every block, operation and receipt in an MCP response.
+    private static readonly JsonSerializerOptions OutputOptions = new()
+    {
+        DefaultIgnoreCondition=JsonIgnoreCondition.WhenWritingNull,
+        TypeInfoResolver=new DefaultJsonTypeInfoResolver
+        {
+            Modifiers={ info=>
+            {
+                if (info.Type==typeof(Reply))
+                    info.Properties.Remove(info.Properties.Single(p=>p.Name==nameof(Reply.DataJson)));
+            } }
+        }
+    };
+
+    private static string Output(Reply result, Action<JsonObject>? extract=null)
+    {
+        if (result.DataJson==null) return JsonSerializer.Serialize(result,OutputOptions);
+        var data=JsonNode.Parse(result.DataJson);
+        if (data is JsonObject obj) extract?.Invoke(obj);
+        var json=JsonSerializer.SerializeToNode(result,OutputOptions)!;
+        json["Data"]=data;
+        return json.ToJsonString();
+    }
+
+    private string Live(Request r) => Output(LiveReply(r));
+
+    private Reply LiveReply(Request r)
+    {
+        r.Protocol = LiveEdits.Protocol;
+        var elapsed=Stopwatch.StartNew();
+        var result=bridge.Send(r);
+        if (result.Ok && result.Protocol!=LiveEdits.Protocol)
+            return Reply.Fail("Use the 0.7 MCP and game mod together. Compare versions with inspect_construct.");
+        bool selection=r.Action=="preview_edit" && (r.Remove!=null || r.Replace!=null);
+        if (selection || r.Action is "apply_edit" or "undo_edit")
+        {
+            // The mod may have generated the operation ID. Never re-expand a box while waiting.
+            var id=r.OperationId??result.Receipt?.OperationId;
+            while (id!=null && result.Receipt?.Status==(selection?"preparing":"pending") && elapsed.ElapsedMilliseconds<230)
+            {
+                Thread.Sleep(selection?50:20);
+                var latest=bridge.Send(new Request { Action="verify_edit", OperationId=id, Protocol=r.Protocol });
+                if (!latest.Ok || latest.Protocol!=r.Protocol || latest.Receipt==null ||
+                    latest.Receipt.OperationId!=id || selection && latest.PreviewId!=result.PreviewId) break;
+                if (selection)
+                {
+                    latest.DataJson??=result.DataJson;
+                    latest.Suggested=null; // The reviewed receipt already includes each target.
+                }
+                latest.EngineeringWarnings??=result.EngineeringWarnings;
+                latest.ActiveBrief??=result.ActiveBrief;
+                result=latest;
+            }
+        }
+        if (r.OperationId!=null && !result.Ok && result.Protocol==0 && result.Message.StartsWith("No reply",StringComparison.Ordinal))
+        {
+            result.AttemptedOperationId=r.OperationId;
+            result.Message+=" Query verify_edit with operationId "+r.OperationId+".";
+        }
+        return result;
+    }
+
+    [McpServerTool(Name="search_blocks", ReadOnly=true), Description("Search installed block names, IDs and inventory categories. Use exact item GUIDs in edits when names are ambiguous. Page via NextOffset.")]
+    public string SearchBlocks(string query="", int offset=0) =>
+        Live(new Request { Action="search_blocks", Query=query, Offset=offset });
+
+    [McpServerTool(Name="inspect_region", ReadOnly=true), Description("Read local [x,y,z] cell or inclusive min/max region up to 8192 cells on a live ship. Pass a prior revision for changes. Grid is main or a child index. Use Data.PageToken with NextOffset for a stable page.")]
+    public string InspectRegion(string shipId, int[]? min=null, int[]? max=null, int[]? cell=null,
+        string? grid=null, string? revision=null, int offset=0,string? query=null,string? pageToken=null) =>
+        Live(new Request { Action="inspect_region", ShipId=shipId, Min=min, Max=max, Cell=cell, Grid=grid, Revision=revision, Offset=offset,Query=query,PageToken=pageToken });
+
+    [McpServerTool(Name="find_mounts", ReadOnly=true), Description("Find supported weapon pads and potential arc or clearance issues on this actual ship. Defaults to Twin 40mm Mk-H. Treat Suggested steps as candidates for preview_edit.")]
+    public string FindMounts(string shipId,string? query=null,string? grid=null,int[]? cell=null,int offset=0,
+        int[]? min=null,int[]? max=null,string? plan=null) =>
+        Live(new Request { Action="find_mounts", ShipId=shipId, Query=query, Grid=grid, Cell=cell, Offset=offset, Min=min, Max=max, Plan=plan });
+
+    [McpServerTool(Name="list_resources", ReadOnly=true), Description("Use when first setting up a vessel or before installing components. Check onboard resources, available team supplies, systems and missing connections. Include proposed operations to estimate cost, demand and shortages. Use inspect_systems for detailed connections and operating status.")]
+    public string ListResources(string shipId,EditOp[]? operations=null, int[]? cell=null, string? grid=null) =>
+        Live(new Request { Action="list_resources", ShipId=shipId, Operations=operations, Cell=cell, Grid=grid });
+
+    [McpServerTool(Name="inspect_systems", ReadOnly=true), Description("Inspect a live vessel. Omit query for all sections or request a compact comma-separated subset of summary, ai, weapons, children, helms, propulsion, power, resources and trial. Optional plan accepts twin_aa, turret, ai, ammunition, power, propulsion, stability, baseline, compare or reset. Supply cell for an assembly anchor. Review Suggested steps with preview_edit.")]
+    public string InspectSystems(string shipId,string? plan=null,int[]? cell=null,string? grid=null,
+        string? query=null,int offset=0,ShipRequirements? requirements=null) =>
+        Live(new Request { Action="inspect_systems", ShipId=shipId, Plan=plan, Query=query, Cell=cell,
+            Grid=grid, Offset=offset, Requirements=requirements });
+
+    [McpServerTool(Name="edit_status",ReadOnly=true), Description("Read effective limits, estimated plan capacity and recent recovery reports. Pass the previous Cursor as since to read missed events. Filter by live shipId when needed.")]
+    public string EditStatus(string? shipId=null,long since=0) =>
+        Live(new Request { Action="edit_status", ShipId=shipId, Since=since });
+
+    [McpServerTool(Name="preview_edit"), Description("Preview related edits as one plan. Local operations automatically split for transport. For manual staging pass operationId, zero-based part and total parts, up to 256 steps each. Use remove instead of operations for cells or an inclusive min/max box filtered by block name or GUID. Use allBlocks=true only to clear an entire box. Guests use up to 16 explicit operations with requestHost. Review targets, cost, locks and adaptivePlan limits. Keep Receipt.OperationId and PreviewId and apply once.")]
+    public string PreviewEdit(string shipId,EditOp[]? operations=null,string? operationId=null,double? budget=null,ShipRequirements? requirements=null,bool requestHost=false,RemovalSelection? remove=null,AdaptivePlan? adaptivePlan=null,int? part=null,int? parts=null,
+        [Description("Replace an exact set in one request. Use cells or min/max with block (source name or GUID) and withBlock (destination). Preserves rotation, color and footprint.")] ReplacementSelection? replace=null)
+    {
+        if ((operations==null?0:1)+(remove==null?0:1)+(replace==null?0:1)!=1 ||
+            requestHost && (remove!=null || replace!=null || adaptivePlan!=null || part!=null || parts!=null))
+            return Output(Reply.Fail("Choose operations or remove or replace. Guest proposals require explicit operations."));
+        var request=new Request { Action="preview_edit", ShipId=shipId, OperationId=operationId, Operations=operations,
+            Budget=budget, Requirements=requirements,RequestHost=requestHost,Remove=remove,Replace=replace,AdaptivePlan=adaptivePlan,Part=part,Parts=parts };
+        if (part!=null || parts!=null) return Live(request);
+        // Allocate before sending even a guest proposal or a single-step plan.
+        request.OperationId??=Guid.NewGuid().ToString("N");
+        if (requestHost || operations==null || operations.Length==0) return Live(request);
+        int size=Math.Min(256,operations.Length);
+        // Bound bytes as well as step count. Long settings can exceed a packet even for a small plan.
+        while (true)
+        {
+            bool fits=true;
+            foreach (var chunk in operations.Chunk(size))
+            {
+                request.Operations=chunk;
+                using var buffer=new MemoryStream();
+                Wire.Write(buffer,request);
+                if (buffer.Length>960*1024) { fits=false; break; }
+            }
+            if (fits) break;
+            if (size==1) return Output(Reply.Fail("One operation exceeds the bridge payload limit."));
+            size=Math.Max(1,size/2);
+        }
+        if (operations.Length<=size) return Live(request);
+        request.Parts=(operations.Length-1)/size+1;
+        int index=0;
+        foreach (var chunk in operations.Chunk(size))
+        {
+            request.Part=index++;
+            request.Operations=chunk;
+            var result=LiveReply(request);
+            if (!result.Ok || result.Staged!=index || index==request.Parts)
+            {
+                if (!result.Ok) result.Message+=" Plan "+request.OperationId+" at part "+request.Part+".";
+                return Output(result);
+            }
+        }
+        return Output(Reply.Fail("Incomplete plan upload."));
+    }
+
+    [McpServerTool(Name="apply_edit", Destructive=true), Description("Apply the entire reviewed batch once with previewId, operationId and shipId. Set confirmSession=true only after explicit player approval for this ship in chat. F8 can approve and apply instead. Include editApproved=true for removal or changes to existing work under that grant. During an approved session pass operations and a fresh stable operationId instead of previewId for immediate reversible edits. Pending means the queue continues automatically. Poll verify_edit with that operationId, never resubmit individual steps.")]
+    public string ApplyEdit(string shipId,string operationId,string? previewId=null,bool confirmSession=false,
+        bool editApproved=false,EditOp[]? operations=null,double? budget=null,ShipRequirements? requirements=null) =>
+        Live(new Request { Action="apply_edit", ShipId=shipId, OperationId=operationId, PreviewId=previewId,
+            ConfirmSession=confirmSession, EditApproved=editApproved, Operations=operations, Budget=budget, Requirements=requirements });
+
+    [McpServerTool(Name="verify_edit", ReadOnly=true), Description("Poll by operationId. While uploading, Staged is the next zero-based part to send. For a submitted plan use summary=true for counts and exceptions or summary=false for paged results and readback on up to 16 completed steps. Follow NextOffset. Never resubmit pending work.")]
+    public string VerifyEdit(string operationId,int offset=0,bool? summary=null) =>
+        Live(new Request { Action="verify_edit", OperationId=operationId,Offset=offset,Summary=summary??LiveOptions.Current.CompactProgress });
+
+    [McpServerTool(Name="undo_edit", Destructive=true), Description("Reverse eligible verified changes for originalId on this approved ship. Supply a new stable operationId for the undo request. Include editApproved=true if reversing intentional changes to player work. Other builders' changes are retained.")]
+    public string UndoEdit(string shipId,string originalId,string operationId,bool editApproved=false,string[]? originalIds=null,
+        string[]? stepKeys=null,bool tuningOnly=false,bool previewOnly=false,
+        [Description("For previewOnly=true, pass NextOffset from the previous undo_edit estimate. Omit when executing.")] int offset=0) =>
+        Live(new Request { Action="undo_edit", ShipId=shipId, OriginalId=originalId, OperationId=operationId, EditApproved=editApproved,
+            OriginalIds=originalIds,StepKeys=stepKeys,TuningOnly=tuningOnly,PreviewOnly=previewOnly,Offset=offset });
+}
