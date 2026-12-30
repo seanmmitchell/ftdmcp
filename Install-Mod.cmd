@@ -5,4 +5,6 @@ if exist "%~dp0ftdmcp.exe" (
 ) else (
   "%~dp0artifacts\0.7.0-rc4\ftdmcp.exe" install
 )
+set "result=%errorlevel%"
 pause
+exit /b %result%

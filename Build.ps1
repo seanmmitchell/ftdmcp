@@ -6,6 +6,8 @@ Build the Windows companion and compile the mod against a local From the Depths 
 ./Build.ps1 -GamePath 'D:\SteamLibrary\steamapps\common\From The Depths'
 .EXAMPLE
 ./Build.ps1 -CompanionOnly -OutputDirectory artifacts/demo
+.EXAMPLE
+./Build.ps1 -Portable -OutputDirectory artifacts/portable
 #>
 [CmdletBinding(DefaultParameterSetName = 'Game')]
 param(
@@ -13,6 +15,8 @@ param(
     [string] $GamePath,
     [Parameter(ParameterSetName = 'Offline', Mandatory)]
     [switch] $CompanionOnly,
+    [Parameter(ParameterSetName = 'Portable', Mandatory)]
+    [switch] $Portable,
     [string] $OutputDirectory
 )
 
@@ -20,7 +24,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     if (!$OutputDirectory) {
-        $OutputDirectory = if ($CompanionOnly) { 'artifacts/demo' } else { 'artifacts/0.7.0-rc4' }
+        $OutputDirectory = if ($CompanionOnly) { 'artifacts/demo' } elseif ($Portable) { 'artifacts/portable' } else { 'artifacts/0.7.0-rc4' }
     }
     $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
     if (Test-Path -LiteralPath $output) {
@@ -43,19 +47,22 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Companion publish failed.' }
     Copy-Item -LiteralPath 'LICENSE' -Destination $stage
 
-    if (!$CompanionOnly) {
+    if (!$CompanionOnly -and !$Portable) {
         Push-Location -LiteralPath $stage
         try {
             if ($GamePath) { & .\ftdmcp.exe pack $GamePath }
             else { & .\ftdmcp.exe pack }
             if ($LASTEXITCODE -ne 0) { throw "Game mod compilation failed. Staging folder: $stage" }
         } finally { Pop-Location }
-
+    }
+    if (!$CompanionOnly) {
         $files = @(
             'Install-Mod.cmd', 'Start-Voice.cmd', 'ftdmcp.example.json', 'tests/Measure-BulkEdit.ps1',
             'README.md', 'USAGE.md', 'CONTRIBUTING.md', 'ENGINEERING.md', 'VEHICLES.md', 'GEOMETRY.md', 'ASSEMBLIES.md',
-            'LIVE-EDITING.md', 'PLAN.md', 'CLIENT-RELIABILITY.md', 'RELEASE-0.7.0.md'
+            'LIVE-EDITING.md', 'PLAN.md', 'CLIENT-RELIABILITY.md'
         )
+        $manifest = Get-Content -LiteralPath 'src/FtdMcp.Mod/plugin.json' -Raw | ConvertFrom-Json
+        $files += "RELEASE-$($manifest.version).md"
         Copy-Item -LiteralPath $files -Destination $stage
         $fleet = New-Item -ItemType Directory -Path (Join-Path $stage 'fleet')
         Copy-Item -LiteralPath 'fleet/designs.json','fleet/DESIGNS.md','fleet/gallery.html','fleet/Mistral.png' -Destination $fleet.FullName

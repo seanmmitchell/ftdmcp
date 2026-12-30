@@ -16,22 +16,29 @@ Use `dev` as the base for feature branches and pull requests. Keep `main` for re
 
 Run the [offline checks](README.md#development) with the .NET 10 SDK. The tests are a console program, so run them with `dotnet run`. The HTTP test needs loopback port 26865. The demo uses isolated ships. The test fixture cannot establish real game physics, native command timing or multiplayer synchronization.
 
-To test the same published Windows executable as CI, run these commands in a fresh checkout.
+The [CI workflow](https://github.com/seanmmitchell/ftdmcp/actions/workflows/ci.yml) runs on pushes and pull requests to `main` and `dev`. The protected **Offline checks** job requires success from both Linux and Windows. The Linux job runs the portable suite. The Windows job builds the ZIP, extracts it and exercises the published companion over stdio and HTTP. Both run the two-ship demo.
+
+Use PowerShell 7.3+ and the .NET 10 SDK. Run the corresponding checks from the root of a source checkout.
 
 ```powershell
-.\Build.ps1 -CompanionOnly -OutputDirectory artifacts/ci
-$env:FTDMCP_TEST_EXE = (Resolve-Path .\artifacts\ci\ftdmcp.exe).Path
-dotnet run --project tests/FtdMcp.Tests -c Release -- --http
-dotnet run --project tests/FtdMcp.Tests -c Release -- --demo-proof
+./Test.ps1
+./Release.ps1 -OutputDirectory artifacts/verify
 ```
 
-For optional Windows speech emulation, add `--speech` after the argument separator. This requires an English speech recognizer. To compile the adapter against an installed game, point `FTD_MANAGED` to its managed libraries.
+On Windows, the tests emulate commands when an English speech recognizer is installed. Use `-Speech` to make it mandatory. Use `-GamePath` to require compilation against your local FtD assemblies as well. For a full local release rehearsal, use a new output directory on each run.
 
 ```powershell
-$env:FTD_MANAGED = 'D:\SteamLibrary\steamapps\common\From The Depths\From_The_Depths_Data\Managed'
-dotnet build FtdMcp.slnx -p:RequireGame=true
+./Release.ps1 -Tag v0.7.0-rc4 -OutputDirectory artifacts/rehearsal -Speech -GamePath 'D:\SteamLibrary\steamapps\common\From The Depths'
 ```
 
 Use [the Designer checklist](PLAN.md) for live testing. Keep live flags such as `--designer-proof` out of CI. That scenario spawns and edits ships. If changing the preset generator, regenerate the local gallery with `dotnet run --file fleet/UpdateGallery.cs` and review the diff.
 
 Include a regression test for behavior changes. Describe the before and after behavior, the checks you ran, and any outstanding in-game checks. For issues, include the build IDs, protocol, and the smallest reproduction you can share. Remove personal paths, player identities and session data. Keep game assemblies, saves, blueprints, credentials and local build products out of commits.
+
+## Releases
+
+1. Keep the base version in `Directory.Build.props`, `src/FtdMcp.Mod/plugin.json` and `LiveOptions.Version` consistent. Set `LiveOptions.BuildId` to that version or add a candidate suffix such as `-rc4`. Update the corresponding `RELEASE-X.Y.Z.md`, guides and default build paths.
+2. Merge the tested changes to `main`. Run **Release** manually in [Actions](https://github.com/seanmmitchell/ftdmcp/actions/workflows/release.yml) for a dry run. It retains the tested ZIP and SHA-256 file as the `ftdmcp-win-x64` artifact for seven days. A manual run never publishes.
+3. When ready to publish, push a tag matching `v` plus the exact build ID on a commit in `main`. The tag workflow repeats the tests, verifies the tag still points to the tested commit, checks main history, and verifies the checksum before creating a GitHub Release. Candidate tags such as `v0.7.0-rc4` produce prereleases. A stable tag such as `v0.7.0` requires a matching stable build.
+
+Local rehearsal files are in the chosen output directory under `dist`. The portable ZIP contains the companion, compiler, MIT license, guides and launcher scripts. It excludes game assemblies, compiled fixture output and player data.

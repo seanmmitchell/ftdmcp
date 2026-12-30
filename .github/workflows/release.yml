@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    uses: ./.github/workflows/ci.yml
+    with:
+      tag: ${{ github.event_name == 'push' && github.ref_name || '' }}
+
+  publish:
+    name: Publish tested Windows archive
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - name: Check tag and main history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc[1-9][0-9]*)?$ ]]
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$TAG" --jq .sha)
+          [[ "$commit" == "$GITHUB_SHA" ]] || { echo "The tag changed after this run started."; exit 1; }
+          base=$(gh api "repos/$GITHUB_REPOSITORY/compare/$commit...main" --jq .merge_base_commit.sha)
+          [[ "$base" == "$commit" ]] || { echo "The tagged commit is outside main."; exit 1; }
+      - name: Fetch the archive tested in this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ftdmcp-win-x64
+          path: dist
+      - name: Verify and publish
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          zip="FtdMcp-${TAG#v}-win-x64.zip"
+          test -s "$zip"
+          sha256sum --check --strict "$zip.sha256"
+          flags=()
+          if [[ "$TAG" == *-rc* ]]; then flags+=(--prerelease --latest=false); fi
+          gh release create "$TAG" "$zip" "$zip.sha256" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "FtD MCP ${TAG#v}" --generate-notes "${flags[@]}"

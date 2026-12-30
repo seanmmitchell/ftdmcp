@@ -83,23 +83,40 @@ Check("all 15 equipped builds and 15 larger variants have clear walking routes, 
 Check("installer refuses an open game and backs up a previous mod on an isolated player folder", () =>
 {
     var scratch = Directory.CreateTempSubdirectory("ftdmcp-install-");
-    var package = scratch.CreateSubdirectory("release").FullName;
+    var package = Path.Combine(scratch.FullName,"release");
     var player = scratch.CreateSubdirectory("player").FullName;
     var mod = Path.Combine(player, "Mods", "FtdMcp");
     try
     {
-        File.WriteAllText(Path.Combine(package, "FtdMcp.Mod.dll"),"first");
-        File.WriteAllText(Path.Combine(package, "plugin.json"),"""{"name":"FtdMcp"}""");
-        File.WriteAllText(Path.Combine(package, "header.header"),"""{"ComponentId":{"Guid":"482d184b-b0e1-4d16-aeca-153918bbbddd"}}""");
-        try { ModInstall.Install(package, player, () => true); throw new Exception("Updated a running game"); }
+        int builds=0;
+        void Prepare()
+        {
+            builds++;
+            Directory.CreateDirectory(package);
+            File.WriteAllText(Path.Combine(package, "FtdMcp.Mod.dll"),"first");
+            File.WriteAllText(Path.Combine(package, "plugin.json"),"""{"name":"FtdMcp"}""");
+            File.WriteAllText(Path.Combine(package, "header.header"),"""{"ComponentId":{"Guid":"482d184b-b0e1-4d16-aeca-153918bbbddd"}}""");
+        }
+        try { ModInstall.Install(package, player, () => true, Prepare); throw new Exception("Updated a running game"); }
         catch (IOException e) when (e.Message.Contains("is open")) { }
-        Require(!Directory.Exists(mod));
-        ModInstall.Install(package, player, () => false);
+        Require(!Directory.Exists(mod) && builds==0);
+        Check("portable installation compiles once and rechecks game state before installing", () =>
+        {
+            try { ModInstall.Install(package, player, () => builds>0, Prepare); throw new Exception("Game opened mid-build"); }
+            catch (IOException e) when (e.Message.Contains("is open")) { }
+            Require(!Directory.Exists(mod) && builds==1);
+            ModInstall.Install(package, player, () => false, Prepare);
+            Require(builds==1 && File.ReadAllText(Path.Combine(mod,"FtdMcp.Mod.dll"))=="first");
+        });
         File.WriteAllText(Path.Combine(package, "FtdMcp.Mod.dll"),"second");
         ModInstall.Install(package, player, () => false);
         Require(File.ReadAllText(Path.Combine(mod, "FtdMcp.Mod.dll")) == "second");
         var backup = Directory.GetDirectories(Path.Combine(player, "FtdMcpBackups")).Single();
         Require(File.ReadAllText(Path.Combine(backup, "FtdMcp.Mod.dll")) == "first");
+        File.Delete(Path.Combine(package,"plugin.json"));
+        try { ModInstall.Install(package,player,()=>false,Prepare); throw new Exception("Rebuilt an incomplete package"); }
+        catch (IOException e) when (e.Message.Contains("Incomplete mod")) { }
+        Require(builds==1 && File.ReadAllText(Path.Combine(mod,"FtdMcp.Mod.dll"))=="second");
     }
     finally
     {
@@ -381,6 +398,8 @@ Check("loopback bridge with two clients and a real main-thread queue", () =>
     }
     Require(!File.Exists(path));
 });
+if (args.Contains("--speech") && !OperatingSystem.IsWindows())
+    throw new PlatformNotSupportedException("Strict speech emulation requires Windows.");
 if (OperatingSystem.IsWindows())
 {
     Check("English voice grammar loads", () =>
@@ -391,14 +410,17 @@ if (OperatingSystem.IsWindows())
             Require(grammar != null);
         }
     });
-    if (args.Contains("--speech"))
+    if (args.Contains("--speech") || args.Contains("--speech-if-available"))
     {
-        Check("Windows speech engine accepts the intended command phrases without microphone input", () =>
+        var info = System.Speech.Recognition.SpeechRecognitionEngine.InstalledRecognizers()
+            .FirstOrDefault(r => OperatingSystem.IsWindows() && r.Culture.TwoLetterISOLanguageName == "en");
+        if (info == null && args.Contains("--speech"))
+            throw new InvalidOperationException("No English Windows speech recognizer.");
+        if (info == null)
+            Console.WriteLine("SKIP  Windows speech emulation requires an installed English recognizer.");
+        else Check("Windows speech engine accepts the intended command phrases without microphone input", () =>
         {
             if (!OperatingSystem.IsWindows()) return;
-            var info = System.Speech.Recognition.SpeechRecognitionEngine.InstalledRecognizers()
-                .FirstOrDefault(r => OperatingSystem.IsWindows() && r.Culture.TwoLetterISOLanguageName == "en")
-                ?? throw new InvalidOperationException("No English Windows speech recognizer.");
             using var engine = new System.Speech.Recognition.SpeechRecognitionEngine(info);
             engine.LoadGrammar(Voice.GrammarFor(info.Culture));
             var phrases = new[] { "extend this deck four meters forward in metal", "make it two meters instead",
@@ -462,7 +484,8 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         var rejected=Rpc("tools/call",new {name="preview_edit",arguments=new {shipId="none"}});
         Require(rejected.GetProperty("isError").GetBoolean(),"A rejected tool call must set MCP isError.");
         var stats=Call("edit_status",new {});
-        Require(stats.Ok && stats.Capacity>0 && stats.ModVersion=="0.7.0",stats.Message);
+        Require(stats.Ok && stats.Capacity>0 && stats.ModVersion==LiveOptions.Version &&
+            stats.ModBuild==LiveOptions.BuildId && stats.Protocol==LiveEdits.Protocol,stats.Message);
         foreach(var name in EngineeringChecks.Tools)
             Require(tools.Count(t=>t.GetProperty("name").GetString()==name)==1,name);
         foreach (var name in new[] { "preview_edit","apply_edit","verify_edit","undo_edit","search_blocks","inspect_region","find_mounts","list_resources","inspect_systems","inspect_ai","inspect_aps","inspect_missiles","check_weapons","combat_telemetry","save_blueprint" })
@@ -711,6 +734,9 @@ Check("portable mod compiler with Unity modules and compile-only FtD fixture", (
         Require(proc.ExitCode == 0, errors.Result);
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(package, "plugin.json")));
         Require(json.RootElement.GetProperty("filename").GetString() == "FtdMcp.Mod.dll");
+        Require(json.RootElement.GetProperty("version").GetString() == LiveOptions.Version,"Packaged mod version mismatch");
+        Require(Directory.GetFiles(package).Select(Path.GetFileName).Order().SequenceEqual(
+            new[] { "FtdMcp.Mod.dll","header.header","plugin.json" }.Order()), "Unexpected files in the mod package");
         Require(File.Exists(Path.Combine(package, "header.header")));
         Require(new FileInfo(Path.Combine(package, "FtdMcp.Mod.dll")).Length > 0);
     }

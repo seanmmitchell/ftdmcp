@@ -15,7 +15,8 @@ public static class ModInstall
         if (!Directory.Exists(Path.Combine(player, "Mods")))
             throw new DirectoryNotFoundException("Open the player folder from the game launcher and install the FtdMcp directory in Mods manually.");
         var source = Path.Combine(AppContext.BaseDirectory, "FtdMcp");
-        Install(source, player, () => Process.GetProcessesByName("From_The_Depths").Length != 0);
+        Install(source, player, () => Process.GetProcessesByName("From_The_Depths").Length != 0,
+            prepare: () => ModPack.Pack(null, source));
         Console.WriteLine("Installed in " + Path.Combine(player, "Mods", "FtdMcp"));
         Console.WriteLine("Start Designer and run Start-Voice.cmd once. Quit any previous listener first.");
     }
@@ -31,13 +32,20 @@ public static class ModInstall
             throw new IOException("Unexpected mod identity at " + directory);
     }
 
-    public static void Install(string source, string player, Func<bool> running)
+    public static void Install(string source, string player, Func<bool> running, Action? prepare = null)
     {
         void CheckClosed()
         {
             if (running()) throw new IOException("From the Depths is open. Close it when ready, then run this installer again.");
         }
         CheckClosed();
+        // Public archives ship the compiler, never the game's libraries. An
+        // incomplete existing folder must fail verification rather than be overwritten.
+        if (!Directory.Exists(source) && prepare != null)
+        {
+            prepare();
+            CheckClosed();
+        }
         VerifyPackage(source);
         var mods = Path.Combine(player, "Mods");
         var target = Path.Combine(mods, "FtdMcp");

@@ -7,6 +7,11 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 
+if (args is ["--version"])
+{
+    Console.WriteLine(LiveOptions.BuildId);
+    return;
+}
 if (args is ["install"])
 {
     try { ModInstall.Run(); }
@@ -28,6 +33,7 @@ if (args.Contains("--help") || args.Any(arg => arg is not ("mcp" or "--http" or 
     Console.WriteLine("ftdmcp [--demo] [--voice] [--speak]   |   ftdmcp mcp [--http] [--demo]");
     Console.WriteLine("ftdmcp pack [game-directory [output-directory]]");
     Console.WriteLine("ftdmcp install   |   Install this release's mod after the game is closed");
+    Console.WriteLine("ftdmcp --version");
     return;
 }
 IBuilder bridge = args.Contains("--demo") ? new DemoClient() : new LocalClient();
