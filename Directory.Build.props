@@ -4,6 +4,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Version>0.7.0</Version>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/seanmmitchell/ftdmcp</RepositoryUrl>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
 </Project>

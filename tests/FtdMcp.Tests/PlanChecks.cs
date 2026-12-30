@@ -126,6 +126,51 @@ internal static class PlanChecks
         Must(result.Ok,result.Message);
         return result;
     }
+    public static void RejectedPreviewHistory()
+    {
+        var options=LiveOptions.Current;
+        int memory=options.PlanMemoryMiB;
+        try
+        {
+            options.PlanMemoryMiB=8;
+            var engine=new LiveEdits(new TestPort(),new ReceiptStore(null));
+            var first=R("preview_edit","original");
+            first.Operations=Enumerable.Range(0,520).Select(Op).ToArray();
+            Apply(engine,engine.Execute(first));
+            for(int i=0;i<530;i++) engine.Tick(100);
+            var undo=R("undo_edit","reverse");
+            undo.OriginalId="original";
+            undo.PreviewOnly=true;
+            void CheckHistory() => Must(engine.Execute(undo).Receipt?.Counts?["queued"]==520,
+                "Rejected preview retired the original undo history.");
+            CheckHistory();
+
+            var invalid=R("preview_edit","duplicate");
+            invalid.Operations=Enumerable.Range(0,200).Select(Op).ToArray();
+            invalid.Operations[^1].Key="k0";
+            var rejected=engine.Execute(invalid);
+            Must(!rejected.Ok && rejected.Message.Contains("unique step keys"),rejected.Message);
+            CheckHistory();
+
+            var part=R("preview_edit","multipart");
+            part.Part=0;
+            part.Parts=2;
+            part.Operations=Enumerable.Range(0,200).Select(Op).ToArray();
+            Must(engine.Execute(part).Staged==1,"could not stage a valid first part");
+            CheckHistory();
+            part.Part=1;
+            part.Operations=[Op(0)];
+            rejected=engine.Execute(part);
+            Must(!rejected.Ok && rejected.Message.Contains("unique step keys"),rejected.Message);
+            CheckHistory();
+
+            var valid=R("preview_edit","valid");
+            valid.Operations=Enumerable.Range(0,200).Select(Op).ToArray();
+            Must(engine.Execute(valid).Ok && !engine.Execute(undo).Ok,"valid plan did not reclaim space");
+        }
+        finally { options.PlanMemoryMiB=memory; }
+    }
+
     public static void Multi()
     {
         var port=new TestPort();
@@ -307,6 +352,55 @@ internal static class PlanChecks
         var compact=engine.Execute(poll);
         Must(compact.EngineeringWarnings?.Single()=="reserve twin" && compact.ActiveBrief?.MinimumPowerReservePercent==15 &&
             port.Reviews==before,"review aliasing or redundant full scan");
+    }
+
+    public static void UndoAtCapacity()
+    {
+        var options=LiveOptions.Current;
+        var prior=(options.PlanMemoryMiB,options.MaxGroup,options.AdaptiveBudget);
+        try
+        {
+            // Keep each step independently reversible even at the smallest plan budget.
+            (options.PlanMemoryMiB,options.MaxGroup,options.AdaptiveBudget)=(8,1,false);
+            var port=new TestPort();
+            var engine=new LiveEdits(port,new ReceiptStore(null));
+            var plan=R("preview_edit","large");
+            plan.Operations=Enumerable.Range(0,600).Select(Op).ToArray();
+            Apply(engine,engine.Execute(plan));
+            for(int i=0;i<610;i++) engine.Tick(100);
+            Must(engine.Execute(R("verify_edit","large")).Receipt?.Counts?["verified"]==600,
+                "large reversible plan did not settle");
+            var capacity=engine.Execute(R("edit_status","status")).Capacity;
+            var undo=R("undo_edit","one");
+            undo.OriginalId="large";
+            undo.PreviewOnly=true;
+            var preview=engine.Execute(undo);
+            Must(preview.Receipt?.Counts?["queued"]==600,preview.Message);
+            undo.StepKeys=["k42"];
+            preview=engine.Execute(undo);
+            Must(preview.Receipt?.Counts?["queued"]==1 && port.Reversed.Count==0,preview.Message);
+            undo.PreviewOnly=false;
+            undo.EditApproved=true;
+            Must(engine.Execute(undo).Ok,"selective undo refused at capacity");
+            var competing=R("preview_edit","competing");
+            competing.Operations=Enumerable.Range(0,150).Select(Op).ToArray();
+            Must(!engine.Execute(competing).Ok,"an active undo lost its reserved space");
+            engine.Tick(100);
+            Must(port.Reversed.SetEquals(["large/k42"]),"selective undo reversed the wrong steps");
+            Must(engine.Execute(R("verify_edit","one")).Receipt?.Counts?["reversed"]==1,
+                "selective undo receipt unavailable");
+            Must(engine.Execute(undo).Receipt?.Counts?["reversed"]==1,"undo retry lost its recorded result");
+
+            undo.OperationId="rest";
+            undo.StepKeys=null;
+            var rest=engine.Execute(undo);
+            Must(rest.Receipt?.Counts?["queued"]==599,rest.Message);
+            for(int i=0;i<610;i++) engine.Tick(100);
+            Must(port.Reversed.Count==600 && engine.Execute(R("verify_edit","rest")).Receipt?.Counts?["reversed"]==599,
+                "remaining changes did not reverse");
+            Must(engine.Execute(R("edit_status","status")).Capacity==capacity,"undo leaked plan capacity");
+        }
+        finally { (options.PlanMemoryMiB,options.MaxGroup,options.AdaptiveBudget)=prior; }
     }
 
     public static void UndoPages()

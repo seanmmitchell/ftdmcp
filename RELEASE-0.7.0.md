@@ -2,7 +2,7 @@
 
 **Windows x64 • FtD 4.4.5 • protocol 7 • 47 MCP tools**
 
-This folder contains a self-contained companion and a compiled game mod for player testing. Installing RC4 replaces the previous mod. Keep the old companion for rollback. The 15 starter designs are unchanged.
+The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC4 replaces the previous mod. Keep the old companion for rollback. The 15 starter designs are unchanged.
 
 ## Review fixes in RC4
 
@@ -79,7 +79,7 @@ Copy [ftdmcp.example.json](ftdmcp.example.json) to `%LOCALAPPDATA%\FtdMcp\ftdmcp
 
 ## Evidence and open checks
 
-The offline suite passed all 56 checks with the staged executable, including Windows speech emulation, stdio, loopback HTTP, simulated plans, the installation fixture and portable compilation. The game-linked build compiled against the installed libraries. A separate offline MCP trial placed a block, reversed it and fitted two mounts while preserving the second ship’s block count.
+The extracted Windows package passed 57 local checks with English speech emulation, stdio, loopback HTTP, simulated plans, the installation fixture and portable compilation. The game-linked build compiled against the installed libraries. A separate offline MCP trial placed a block, reversed it and fitted two mounts while preserving the second ship’s block count. Hosted results depend on the operating system and speech recognizer availability.
 
 In a 360-target simulation, the scheduler preserved one changed root and dispatched 359 other targets once each. The simulation recorded 26 grouped calls. A separate mixed-plan test counted 5 checks of unavailable materials during eight independent placements, down from 40 before the fix. Newly funded high-priority work ran first after the retry interval. These results measure scheduler behavior in the fixture. Live frame times remain unmeasured.
 

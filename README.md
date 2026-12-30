@@ -1,6 +1,6 @@
 # FtD MCP
 
-[![Windows CI](https://github.com/seanmmitchell/ftdmcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/seanmmitchell/ftdmcp/actions/workflows/ci.yml)
+[![CI](https://github.com/seanmmitchell/ftdmcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/seanmmitchell/ftdmcp/actions/workflows/ci.yml) · [Releases](https://github.com/seanmmitchell/ftdmcp/releases) · [MIT](LICENSE)
 
 Build and edit ships in **From the Depths** Designer with a local MCP client, the command line, or F8 voice commands. A C# mod runs inside the game. A Windows companion exposes 47 [Model Context Protocol](https://modelcontextprotocol.io/) tools to clients such as Codex and Claude Desktop.
 
@@ -24,6 +24,8 @@ Type `build a new sleek cruiser`, `make it wider`, `inspect`, then `build it`. T
 
 ## Build and install on Windows
 
+**Using a release ZIP?** Download the Windows ZIP and its `.sha256` file from [Releases](https://github.com/seanmmitchell/ftdmcp/releases). Compare the hash with `Get-FileHash .\FtdMcp-0.7.0-rc4-win-x64.zip` using the filename for your version. Extract into a fresh writable folder. Follow steps 1, 3 and 4 below. The first install compiles the mod locally using the bundled compiler and your own game files. No separate SDK is needed for that route.
+
 1. Install From the Depths through Steam and launch it once to create your player folder. Close the game and any running voice companion.
 2. From a source checkout, run the following in PowerShell. The build script looks for the game in your Steam libraries. It compiles against your local game files and leaves your installation untouched.
 
@@ -32,7 +34,7 @@ Type `build a new sleek cruiser`, `make it wider`, `inspect`, then `build it`. T
    ```
 
    For a custom library, use `./Build.ps1 -GamePath 'D:\SteamLibrary\steamapps\common\From The Depths'` instead. To keep an earlier build, choose a fresh folder with `-OutputDirectory`.
-3. Open `artifacts\0.7.0-rc4` or your chosen output folder. If you already have a built package, start here. Run **Install-Mod.cmd** from that folder. The installer backs up the previous mod under `FtdMcpBackups` in the player folder. For a custom player folder, copy only the built `FtdMcp` directory under its `Mods` folder.
+3. Open the extracted folder or your local build output (default `artifacts\0.7.0-rc4`). Run **Install-Mod.cmd**. The installer backs up the previous mod under `FtdMcpBackups` in the player folder. If automatic Steam detection fails, run `.\ftdmcp.exe pack 'D:\SteamLibrary\steamapps\common\From The Depths'` with the correct game path and retry. For a custom player folder, run `pack` first if necessary, then copy the built `FtdMcp` directory under that folder’s `Mods`.
 4. Launch the game and open Neter Designer. Choose MCP, voice or both. Keep the companion and mod on the same build.
 
 ### Connect an MCP client
@@ -76,15 +78,17 @@ Run **Start-Voice.cmd** in the build folder. With an English Windows speech reco
 
 ## Development
 
-The solution contains the shared planning library, MCP host, game adapter and an executable test suite. Run the offline checks without a game installation or microphone.
+The solution contains the shared planning library, MCP host, game adapter and an executable test suite. Run the offline checks with PowerShell 7.3 or newer and the .NET 10 SDK. No game installation or microphone is required.
 
 ```powershell
-dotnet build FtdMcp.slnx -c Release
-dotnet run --project tests/FtdMcp.Tests -c Release --no-build -- --http
-dotnet run --project tests/FtdMcp.Tests -c Release --no-build -- --demo-proof
+./Test.ps1
 ```
 
-See [Contributing](CONTRIBUTING.md) for the branch workflow, game-linked checks and test boundaries.
+See [Contributing](CONTRIBUTING.md) for the branch workflow, game-linked checks and release process.
+
+## License
+
+FtD MCP is available under the [MIT License](LICENSE). From the Depths and its game assemblies are separate products. The mod compiler uses the files from your own installation.
 
 ## Acknowledgments
 

@@ -36,6 +36,7 @@ internal static class AdapterChecks
             var adapter=context.LoadFromStream(new MemoryStream(mod)).GetType("FtdMcp.Mod.NativeEditor",true)!;
             CheckFleet(native,adapter.Assembly);
             CheckRemoval(native,adapter.Assembly);
+            CheckDesignEdits(native,adapter.Assembly);
             CheckNativeGroups(native,adapter);
             CheckGroupSettlement(unity,native,adapter);
             ClientReliabilityChecks.Region(native,adapter.Assembly);
@@ -119,6 +120,34 @@ internal static class AdapterChecks
         try { Roots("""{"Min":[1,0,0],"Max":[3,0,0],"AllBlocks":true}"""); }
         catch(TargetInvocationException e) when (e.InnerException is ArgumentException a && a.Message.Contains("cuts through")) { return; }
         throw new Exception("Allowed a partial footprint.");
+    }
+
+    private static void CheckDesignEdits(Assembly native,Assembly mod)
+    {
+        var fixture=native.GetType("RemovalFixture",true)!;
+        var ship=fixture.GetMethod("LiveBridge")!.Invoke(null,null)!;
+        var type=mod.GetType("FtdMcp.Mod.VesselInspector",true)!;
+        var inspector=Activator.CreateInstance(type)!;
+        const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+        var request=System.Text.Json.JsonSerializer.Deserialize("""{"ShipId":"ship","ConfirmSnapshot":true}""",
+            mod.GetType("FtdMcp.Core.Request",true)!);
+        type.GetMethod("CaptureDesign",flags)!.Invoke(inspector,[ship,ship,request]);
+        var designs=(System.Collections.IEnumerable)type.GetField("designs",flags)!.GetValue(inspector)!;
+        var snapshot=designs.Cast<object>().Single();
+        var entries=(System.Collections.IDictionary)snapshot.GetType().GetField("Entries")!.GetValue(snapshot)!;
+        var block=fixture.GetMethod("At")!.Invoke(null,[ship,1,0])!;
+        var saved=entries[block.GetType().GetField("LocalPosition")!.GetValue(block)!]!;
+        bool Edited()=>(bool)saved.GetType().GetField("Edited")!.GetValue(saved)!;
+        void Remove(string grid)
+        {
+            var op=System.Text.Json.JsonSerializer.Deserialize($$"""{"Action":"remove","Grid":"{{grid}}","Cell":[1,0,0]}""",
+                mod.GetType("FtdMcp.Core.EditOp",true)!);
+            type.GetMethod("NoteChange",flags)!.Invoke(inspector,["ship",op]);
+        }
+        Remove("1");
+        if (Edited()) throw new Exception("A child edit marked the hull as edited.");
+        Remove("");
+        if (!Edited()) throw new Exception("Empty-grid removal was left eligible for restoration.");
     }
 
     private static void CheckNativeGroups(Assembly native,Type editor)
