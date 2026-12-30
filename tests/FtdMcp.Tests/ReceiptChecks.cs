@@ -66,14 +66,25 @@ internal static class ReceiptChecks
             try { second.TryBegin(id,"A",out _); } catch (InvalidDataException) { failedClosed = true; }
             Require(failedClosed, "corruption cannot authorize a second write");
 
-            int winners = 0;
-            Parallel.For(0,8,_ =>
+            for (int round=0; round<16; round++)
             {
-                var store = new ReceiptStore(scratch.FullName);
-                if (store.TryBegin("race","B",out var priorResult)) Interlocked.Increment(ref winners);
-                else Require(priorResult?.Status=="unknown", "competing caller received the receipt");
-            });
-            Require(winners==1, "single winner across concurrent stores");
+                var race = "race-" + round;
+                var stores = Enumerable.Range(0,8).Select(_=>new ReceiptStore(scratch.FullName)).ToArray();
+                var won = new bool[stores.Length];
+                Parallel.For(0,stores.Length,i =>
+                {
+                    won[i] = stores[i].TryBegin(race,"B",out var priorResult);
+                    if (!won[i]) Require(priorResult?.Status=="unknown", "competing caller received the receipt");
+                });
+                Require(won.Count(x=>x)==1, "single winner across concurrent stores");
+                var result = new EditReceipt { OperationId=race, Status="verified" };
+                stores[Array.IndexOf(won,true)].Save(result);
+                foreach (var loser in stores.Where((_,i)=>!won[i]))
+                {
+                    Rejected(()=>loser.Save(result));
+                    Require(loser.Find(race)?.Status=="verified", "loser sees the winner's final receipt");
+                }
+            }
         }
         finally { scratch.Delete(recursive:true); }
     }
