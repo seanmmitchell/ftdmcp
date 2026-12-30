@@ -8,11 +8,12 @@ public static class OutfitChecks
 
     public static void Verify(FleetDesign[] designs)
     {
-        if (designs.Length != 15) throw new Exception("Expected 15 design templates.");
         foreach (var design in designs)
         {
             Check(design);
             Check(FleetBuilder.Resize(design, design.Length + 10, design.Beam + 2));
+            if (design.Class == "submarine")
+                Check(FleetBuilder.Resize(design, design.Length - 10, design.Beam - 2));
         }
     }
 
@@ -58,15 +59,30 @@ public static class OutfitChecks
             return matches[0];
         }
 
-        // Identity BLR faces forward. Check actual launch paths and supports, not just the block count.
+        // Check attachment and wash along each drive's native axis.
+        bool submarine = d.Class == "submarine";
         var rudder = Single(Propulsion.Rudder);
-        Require(rudder.X == 0 && rudder.Y == 1-d.Depth && rudder.Rotation == 0, "rudder misaligned");
+        int rudderY = submarine ? -d.Depth/2 : 1-d.Depth;
+        Require(rudder.X == 0 && rudder.Y == rudderY && rudder.Rotation == 0, "rudder misaligned");
         var props = blocks.Where(b => b.Item == Propulsion.Propeller).ToArray();
         Require(props.Length == Propulsion.PropellerCount(d), "unexpected propeller count");
+        if (submarine)
+        {
+            var vertical = props.Where(b => b.Rotation == 8).ToArray();
+            Require(props.Length == 6 && vertical.Length == 4 && vertical.Count(b => b.Z < d.Length/2) == 2 &&
+                vertical.Count(b => b.Z > d.Length/2) == 2, "expected two stern screws and two pairs of depth drives");
+        }
         foreach (var b in props.Append(rudder))
         {
-            Require(b.Rotation == 0 && b.Y >= -d.Depth && b.Y <= 1-d.Depth, "propulsion above keel rows");
             Require(At(-b.X,b.Y,b.Z) == b.Item, "asymmetric propellers");
+            if (submarine && b.Rotation == 8)
+            {
+                Require(b.X != 0 && map[(-b.X,b.Y,b.Z)].Rotation == 8 && b.Y >= -d.Depth, "misaligned depth drive");
+                Require(At(b.X,b.Y+1,b.Z) != Guid.Empty, "unsupported depth drive");
+                for (int i = 1; i <= 8; i++) Require(At(b.X,b.Y-i,b.Z) == Guid.Empty, "vertical wash obstructed");
+                continue;
+            }
+            Require(b.Rotation == 0 && b.Y >= rudderY-1 && b.Y <= rudderY, "misaligned stern propulsion");
             Require(At(b.X,b.Y,b.Z+1) != Guid.Empty, "missing forward support");
             for (int i = 1; i <= 8; i++) Require(At(b.X,b.Y,b.Z-i) == Guid.Empty, "aft wash obstructed");
         }

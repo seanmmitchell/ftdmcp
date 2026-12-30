@@ -10,7 +10,7 @@ Use `dev` as the base for feature branches and pull requests. Keep `main` for re
 | `src/FtdMcp.Host` | MCP tools, terminal, voice, installer and portable mod compiler |
 | `src/FtdMcp.Mod` | Game integration, native commands, permissions and readback |
 | `tests/FtdMcp.Tests` | Executable checks, isolated game API fixture and demo client |
-| `fleet` | The 15 reference designs, gallery and generator |
+| `fleet` | Reference designs, gallery and generator |
 
 ## Before submitting
 

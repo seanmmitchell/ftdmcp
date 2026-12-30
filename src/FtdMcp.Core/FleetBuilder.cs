@@ -34,7 +34,7 @@ public static class FleetBuilder
     }
 
     // Interpolate the 11 design stations before rounding. Fractional station indices matter near the bow.
-    private static int HalfWidth(FleetDesign d, int z)
+    private static double StationFraction(FleetDesign d, int z)
     {
         var station = 10.0 * z / (d.Length - 1);
         var i = Math.Min(9, (int)station);
@@ -42,8 +42,24 @@ public static class FleetBuilder
         // A single full-beam station can fall between two cells. Preserve its width on the nearest row.
         int nearest = (int)Math.Round(station);
         if (nearest is > 0 and < 10 && d.Widths[nearest] == 1 && d.Widths[nearest - 1] < 1 &&
-            d.Widths[nearest + 1] < 1 && Math.Round(nearest * (d.Length - 1) / 10.0) == z) return d.Beam / 2;
-        return (int)Math.Floor((d.Beam / 2) * fraction + 1e-8);
+            d.Widths[nearest + 1] < 1 && Math.Round(nearest * (d.Length - 1) / 10.0) == z) return 1;
+        return fraction;
+    }
+
+    private static int HalfWidth(FleetDesign d, int z)
+    {
+        double fraction = StationFraction(d, z);
+        return d.IsSubmarine ? SubmarineHalfWidth(d, fraction, 0) : (int)Math.Floor((d.Beam / 2) * fraction + 1e-8);
+    }
+
+    // Elliptical sections taper vertically as well as horizontally at both ends.
+    // Clip the ellipse at 84% of its height to leave a flat deck and keel.
+    private static int SubmarineHalfWidth(FleetDesign d, double fraction, int h)
+    {
+        int mid = d.Depth / 2;
+        double y = .84 * (mid - Math.Min(h, d.Depth - h)) / mid;
+        double square = fraction * fraction - y * y;
+        return square < 0 ? -1 : (int)Math.Round((d.Beam / 2) * Math.Sqrt(square));
     }
 
     private static void CheckSize(int length, int beam)
@@ -129,6 +145,13 @@ public static class FleetBuilder
             var spans = new int[d.Depth + 1, d.Length];
             for (int z = 0; z < d.Length; z++)
             {
+                if (d.IsSubmarine)
+                {
+                    double fraction = StationFraction(d, z);
+                    for (int h = 0; h <= d.Depth; h++)
+                        spans[h,z] = SubmarineHalfWidth(d, fraction, h);
+                    continue;
+                }
                 int radius = HalfWidth(d, z);
                 for (int h = 0; h <= d.Depth; h++)
                 {
@@ -148,7 +171,7 @@ public static class FleetBuilder
                 for (int x = -edge; x <= edge; x++)
                 {
                     int lane = edge - Math.Abs(x);
-                    var deck = lane <= 1 ? plating : Cell.Wood;
+                    var deck = d.IsSubmarine || lane <= 1 ? plating : Cell.Wood;
                     if (Fast && Math.Abs(x) == 1 && lane > 1) deck = Cell.Alloy;
                     Set(x, 0, z, deck);
                 }
@@ -156,16 +179,18 @@ public static class FleetBuilder
                 {
                     int width = spans[h,z];
                     if (width < 0) continue;
-                    // At each step overlap both adjacent stations and the layer below by one cell.
-                    // This keeps all edges face-connected, including the turns of the bow and bilge.
+                    // Overlap the neighbouring stations and layers, including the upper
+                    // shoulder where a submarine's hull can be wider than its deck.
                     int inner = h == d.Depth || z == 0 || z + 1 == d.Length ? 0 :
                         Math.Max(0, Math.Min(Math.Min(width, spans[h+1,z]), Math.Min(spans[h,z-1], spans[h,z+1])));
+                    if (d.IsSubmarine) inner = Math.Min(inner, Math.Max(0, spans[h-1,z]));
                     for (int x = inner; x <= width; x++)
                     {
                         // Keep ballast in the bottom plating so the pump still has one open compartment.
                         // The smallest shells have less reserve displacement and use only a metal sole.
                         var material = h == d.Depth && x == 0 && d.Depth >= 7 ? Cell.Lead
                             : h == d.Depth || (!Armored && d.Depth >= 5 && h == d.Depth - 1) ? Cell.Metal
+                            : d.IsSubmarine ? plating
                             : h == 1 ? Cell.Rubber
                             : h > d.Depth / 2 ? Cell.Alloy : plating;
                         Set(x, -h, z, material);
@@ -221,8 +246,9 @@ public static class FleetBuilder
                     }
                 }
             }
-            int top = h + d.Depth / 2;
+            int top = h + (d.IsSubmarine ? 2 : d.Depth / 2);
             for (int y = h + 1; y <= top; y++) Set(0, y, d.Bridge, Cell.Metal);
+            if (d.IsSubmarine) return;
             int arm = Armored ? 2 : 1;
             for (int x = -arm; x <= arm; x++) Set(x, top - 1, d.Bridge, Cell.Alloy);
         }

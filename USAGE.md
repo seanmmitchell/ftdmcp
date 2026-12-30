@@ -14,7 +14,7 @@ When you ask for two sleek frigates, both are called **Sirocco**. The numbers in
 4. For a single hull try **“Build a new sleek cruiser”**. You can say **“Make it longer”**, **“Make it shorter”**, **“Make it wider”** or **“Make it narrower”** before spawning. Each change adjusts length by 10 m or beam by 2 m.
 5. Press **B** on the ship to edit it. Save your work in Designer or use `save_blueprint` with a fresh name. A later request for the same preset starts fresh.
 
-The [interactive fleet gallery](fleet/gallery.html) has plan, profile and cross-section views for [all 15 starting designs](fleet/DESIGNS.md). Pick sleek, armored or fast with corvette, frigate, destroyer, cruiser or battleship. The original hull definitions stay read-only. Each new copy gets sloped exterior plating, a metal bottom, one pump, manual helm and chair, two fuel engines, two fuel boxes, propellers and a rudder. Walk through the aft wheelhouse opening. Use the hatch and ladder for the engine room. FtD controls material supply. No weapons, AI or PID are fitted.
+The [interactive fleet gallery](fleet/gallery.html) has plan, profile and cross-section views for [all 18 starting designs](fleet/DESIGNS.md). Pick sleek, armored or fast with corvette, frigate, destroyer, cruiser, battleship or [submarine](fleet/DESIGNS.md#try-a-submarine). The original hull definitions stay read-only. Each new copy gets sloped exterior plating, a metal bottom, one pump, manual helm and chair, two fuel engines, two fuel boxes, propellers and a rudder. Walk through the aft wheelhouse opening. Use the hatch and ladder for the engine room. FtD controls material supply. No weapons, AI or PID are fitted.
 
 ![Mistral deck plan and profile](fleet/Mistral.png)
 

@@ -28,7 +28,9 @@ public static class ShipChecks
                 EngineRoomFloor = engines[0].Y - 1,
                 EstimatedMassCenterBelowDeckMeters = Math.Round(depth, 2),
                 Requirements = requirements,
-                Guidance = "Test roll and trim in Designer after fitting equipment. For excessive roll, move heavy components lower and keep port and starboard loads balanced. Check flooding before adding pumps."
+                Guidance = d.Class == "submarine"
+                    ? "Two stern screws and four vertical propellers. Review the submarine profile with configure_vehicle, trim the pump and test diving and surfacing in Designer. No automatic depth hold."
+                    : "Test roll and trim in Designer after fitting equipment. For excessive roll, move heavy components lower and keep port and starboard loads balanced. Check flooding before adding pumps."
             });
         }
         catch (ArgumentException e) { return JsonSerializer.Serialize(Reply.Fail(e.Message)); }

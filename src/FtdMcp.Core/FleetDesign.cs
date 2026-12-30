@@ -14,6 +14,7 @@ public sealed class FleetDesign
     public string Style { get; set; } = "";
     [DataMember(Name = "class")]
     public string Class { get; set; } = "";
+    internal bool IsSubmarine => Class == "submarine";
     [DataMember(Name = "length")]
     public int Length { get; set; }
     [DataMember(Name = "beam")]

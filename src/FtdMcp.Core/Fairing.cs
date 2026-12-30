@@ -54,7 +54,8 @@ public static class Fairing
             foreach (var p in b.Cells()) taken.Add((Math.Abs(p.X),p.Y,p.Z));
             if (b.Item == Propulsion.Propeller || b.Item == Propulsion.Rudder)
                 foreach (var p in b.Cells())
-                    for (int i = 1; i <= 8; i++) taken.Add((Math.Abs(p.X),p.Y,p.Z-i));
+                    for (int i = 1; i <= 8; i++)
+                        taken.Add(b.Rotation == 8 ? (Math.Abs(p.X),p.Y-i,p.Z) : (Math.Abs(p.X),p.Y,p.Z-i));
         }
 
         void Fit(int x, int h, int z, int limit, int right, int left)
