@@ -78,7 +78,7 @@ Check("guest proposals need a separate, single-use host decision",LiveChecks.Pro
 
 Check("15 stock and 15 resized hulls have connected shells, sealed interiors and free mounts",
     () => FleetChecks.Verify(Catalog.Designs.ToArray()));
-Check("all 15 equipped builds and 15 larger variants have clear walking routes, engine bays and supported propulsion",
+Check("stock, enlarged and narrow builds have clear walking routes, engine bays and supported propulsion",
     () => OutfitChecks.Verify(Catalog.Designs.ToArray()));
 Check("installer refuses an open game and backs up a previous mod on an isolated player folder", () =>
 {

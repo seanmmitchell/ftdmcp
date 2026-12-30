@@ -14,6 +14,13 @@ public static class OutfitChecks
             Check(design);
             Check(FleetBuilder.Resize(design, design.Length + 10, design.Beam + 2));
         }
+        // The tapered deck can be narrower than the nominal beam alongside the bridge.
+        foreach (int length in new[] { 35,48,51,61,70,71 })
+            Check(FleetBuilder.Resize(Catalog.Find("armored-frigate"),length,7));
+        foreach (int length in new[] { 69,70,79,89 })
+            Check(FleetBuilder.Resize(Catalog.Find("sleek-destroyer"),length,7));
+        foreach (int length in new[] { 99,109,119 })
+            Check(FleetBuilder.Resize(Catalog.Find("sleek-cruiser"),length,7));
     }
 
     private static void Check(FleetDesign d)
