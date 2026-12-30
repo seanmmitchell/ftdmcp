@@ -111,6 +111,12 @@ public static class FleetBuilder
             }).ToArray()
         };
         Validate(result);
+        // Leave one deck cell beside each wall, including the turns at the ends of the bridge.
+        // The local beam can be smaller than the ship's nominal beam on tapered hulls.
+        int first = Math.Max(0, result.Bridge - result.BridgeLength / 2 - 1);
+        int last = Math.Min(length - 1, result.Bridge + result.BridgeLength / 2);
+        for (int z = first; z <= last; z++)
+            result.BridgeWidth = Math.Min(result.BridgeWidth, Math.Max(3, 2 * HalfWidth(result, z) - 1));
         return result;
     }
 
