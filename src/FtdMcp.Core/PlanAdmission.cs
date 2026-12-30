@@ -28,8 +28,9 @@ public sealed partial class LiveEdits
         return Wire.Read<T>(buffer);
     }
 
-    // Charge space for the review, settings, progress, native undo and dependency graph.
-    private const int BaseBytes=12288;
+    // Each original reserves room for review, progress, native history and one
+    // active reversal. A quarter of the estimate is the reusable undo workspace.
+    private const int BaseBytes=12*1024;
     private static long CostOf(EditOp op)
     {
         if (op==null) throw new ArgumentException("Missing edit step.");

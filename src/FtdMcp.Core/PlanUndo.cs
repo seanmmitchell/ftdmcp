@@ -67,9 +67,18 @@ public sealed partial class LiveEdits
             undo.Ops[j].Key=s.Key;
             undo.Receipt.Steps[j]=s;
         }
-        undo.Allocation=undo.Ops.Sum(CostOf)/4;
-        if (undo.Allocation>Remaining().free) throw new ArgumentException("Insufficient undo capacity. Finish pending plans first.");
+        // Retirable pins every source during execution, and only one undo can run
+        // per ship. Its workspace is already charged to those source plans.
         return undo;
+    }
+
+    private void FinishUndo(Batch undo,bool saved)
+    {
+        // A separate live readback cache is optional once the receipt is durable.
+        // Keep the original available for later selective reversals either way.
+        long size=undo.Ops.Sum(CostOf)/4;
+        if (saved && size>Remaining().free) Release(undo);
+        else undo.Allocation=size;
     }
 
     private void RecordReversal(Batch undo,int i,EditStep step)

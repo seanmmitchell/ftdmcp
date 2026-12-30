@@ -68,6 +68,7 @@ Check("A live undo conflict preserves its support chain and allows independent r
 Check("Adaptive rules require approved, verified work and respect revocation",PlanChecks.AdaptiveApproval);
 Check("Mixed edits and their undo require complete approval before claiming work",PlanChecks.MixedApproval);
 Check("Large undo previews page across the full selection without reserving work",PlanChecks.UndoPages);
+Check("Full and selective undo stay available near the plan memory limit",PlanChecks.UndoAtCapacity);
 Check("Preview timeouts retain local and guest operation IDs",EngineeringChecks.PreviewTimeouts);
 Check("Review polling keeps approvals, pending work and engineering advice scoped to one live copy",PlanChecks.ShipScope);
 Check("Slow material checks yield and resume without starving eligible steps",PlanChecks.MaterialBudget);
