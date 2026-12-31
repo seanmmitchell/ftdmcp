@@ -38,12 +38,13 @@ public sealed partial class BuilderTools
 
     private string Live(Request r) => Output(LiveReply(r));
 
-    private Reply LiveReply(Request r)
+    private Reply LiveReply(Request r,CancellationToken token=default)
     {
         if (!ResultView.Supported(r.Detail)) return Reply.Fail("Use detail=auto, summary, full or exceptions.");
         r.Protocol = LiveEdits.Protocol;
         var elapsed=Stopwatch.StartNew();
-        var result=bridge.Send(r);
+        var result=token.CanBeCanceled && bridge is LocalClient local ? local.Send(r,token) : bridge.Send(r);
+        token.ThrowIfCancellationRequested();
         if (result.Ok && result.Protocol!=LiveEdits.Protocol)
         {
             var rejected=Reply.Fail("Use the 0.7 MCP and game mod together. Compare versions with startup_check.");
@@ -168,11 +169,48 @@ public sealed partial class BuilderTools
         Live(new Request { Action="apply_edit", Detail=detail??"auto", ShipId=shipId, OperationId=operationId, PreviewId=previewId,
             ConfirmSession=confirmSession, EditApproved=editApproved, Operations=operations, Budget=budget, Requirements=requirements });
 
-    [McpServerTool(Name="verify_edit", ReadOnly=true), Description("Poll by operationId. While uploading, Staged is the next zero-based part to send. Use detail=full for paged steps and readback on up to 16 completed steps, or exceptions to page only affected steps. Legacy summary flags are exclusive with detail. Follow NextOffset. Never resubmit pending work.")]
-    public string VerifyEdit(string operationId,int offset=0,bool? summary=null,string? detail=null,string? viewRevision=null) =>
-        summary!=null && detail!=null ? Output(Reply.Fail("Choose detail or legacy summary, never both.")) :
-        Live(new Request { Action="verify_edit", OperationId=operationId,Offset=offset,Summary=summary==true,
-            ViewRevision=viewRevision, Detail=summary!=null?null:detail??(offset>0?"full":LiveOptions.Current.CompactProgress?"summary":"auto") });
+    [McpServerTool(Name="verify_edit", ReadOnly=true), Description("Read an operation or wait up to waitMs (0–30000) for review, completion, a blocker or uncertainty. WaitExpired means check the same ID again. While uploading, Staged is the next part to send. Use detail=full for paged steps and readback on up to 16 completed steps, or exceptions for affected steps. Follow NextOffset. Never resubmit pending work.")]
+    public async Task<string> VerifyEdit(string operationId,int offset=0,bool? summary=null,string? detail=null,
+        string? viewRevision=null,int waitMs=0,CancellationToken cancellationToken=default)
+    {
+        if (summary!=null && detail!=null) return Output(Reply.Fail("Choose detail or legacy summary, never both."));
+        if (waitMs is <0 or >30000) return Output(Reply.Fail("Choose waitMs between 0 and 30000 milliseconds."));
+        var request=new Request { Action="verify_edit", OperationId=operationId,Offset=offset,Summary=summary==true,
+            ViewRevision=viewRevision, Detail=summary!=null?null:detail??(offset>0?"full":LiveOptions.Current.CompactProgress?"summary":"auto") };
+        if (waitMs==0) return Live(request);
+
+        // No lock or outstanding bridge request between observations. Bound even a stalled
+        // read, and keep the last complete page intact if the next one misses the deadline.
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(waitMs);
+        var token=deadline.Token;
+        Reply? latest=null;
+        try
+        {
+            int delay=100;
+            while (true)
+            {
+                var reply=await Task.Run(()=>LiveReply(request,token),token).WaitAsync(token);
+                if (!reply.Ok || reply.Receipt is not { } receipt) return Output(reply);
+                if (receipt.OperationId!=operationId)
+                    return Output(Reply.Fail("Unexpected operation ID. Inspect the original operation before proceeding."));
+                if (receipt.Status is not ("pending" or "preparing") ||
+                    receipt.Counts?.Any(p=>p.Value>0 && p.Key is "unknown" or "partial" or "waiting_materials" or "cancelled" or "skipped" or "invalid")==true)
+                    return Output(reply);
+                latest=reply;
+                await Task.Delay(delay,token);
+                delay=Math.Min(500,delay*2);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            latest??=new Reply { AttemptedOperationId=operationId,
+                Message="Wait expired before the first observation. Check the same operation ID again." };
+            var result=JsonNode.Parse(Output(latest))!.AsObject();
+            result["WaitExpired"]=true;
+            return result.ToJsonString();
+        }
+    }
 
     [McpServerTool(Name="undo_edit", Destructive=true), Description("Reverse eligible verified changes for originalId on this approved ship. Supply a new stable operationId for the undo request. Include editApproved=true if reversing intentional changes to player work. Other builders' changes are retained.")]
     public string UndoEdit(string shipId,string originalId,string operationId,bool editApproved=false,string[]? originalIds=null,

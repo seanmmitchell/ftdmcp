@@ -132,6 +132,7 @@ public static class ClientContract
 
     private static string Description(string tool,string key)=>key switch
     {
+        "waitMs"=>"Wait up to 30000 ms for a reviewable preview, completion or a blocker. Zero reads immediately.",
         "detail"=>"Auto summarizes large results. Request summary, full or exceptions. Use inspect_selection or verify_edit with the returned ID for omitted rows.",
         "selectionId" or "otherSelectionId"=>"Frozen selection on this ship and in this session. Use inspect_selection before editing.",
         "sample"=>"Deterministic first 1 to 16 members. Omit for paging.",
@@ -269,6 +270,7 @@ public static class ClientContract
         bool failed=result.IsError==true || ok.ValueKind==JsonValueKind.False;
         result.IsError=failed;
         var summary=new JsonObject { ["ok"]=!failed, ["tool"]=tool };
+        if (data.TryGetProperty("WaitExpired",out var expired)) summary["waitExpired"]=expired.GetBoolean();
         if (data.TryGetProperty("AttemptedOperationId",out var attempted) && attempted.ValueKind==JsonValueKind.String)
             summary["operationId"]=attempted.GetString();
         string? message=data.TryGetProperty("Message",out var msg)?msg.GetString():null;
@@ -339,6 +341,11 @@ public static class ClientContract
                 status=="partial" ?
                 "Review the counts and inspect individual results with verify_edit and summary=false. Do not replay the batch." :
                 "Check the reported reason, current ship and tool inputs before revising the request.";
+        }
+        if (summary.ContainsKey("waitExpired"))
+        {
+            summary["safeToReplay"]=false;
+            summary["nextAction"]="Call verify_edit with the same operation ID. Do not resubmit.";
         }
         if (failed && message == Startup.CatalogRecovery) summary["nextAction"]=message;
         if (tool is "inspect_construct" or "edit_status")
