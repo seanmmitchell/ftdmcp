@@ -55,7 +55,9 @@ public static class Wire
 
 public sealed class LocalClient(string? file = null) : IBuilder
 {
-    public Reply Send(Request request)
+    public Reply Send(Request request) => Send(request,default);
+
+    public Reply Send(Request request,CancellationToken token)
     {
         try
         {
@@ -64,6 +66,7 @@ public sealed class LocalClient(string? file = null) : IBuilder
                 throw new InvalidDataException("Bad session file.");
             var key = Convert.FromBase64String(session[1]);
             using var client = new TcpClient { ReceiveTimeout = request.Action == "startup" ? 2500 : 32000, SendTimeout = 1500 };
+            using var registration=token.Register(client.Dispose);
             client.Connect(IPAddress.Loopback, port);
             using var stream = client.GetStream();
             stream.Write(key, 0, key.Length);
@@ -73,6 +76,7 @@ public sealed class LocalClient(string? file = null) : IBuilder
             if (request.Action is "startup" or "inspect" or "edit_status") reply.BridgeReachable = true;
             return reply;
         }
+        catch (Exception) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
         catch (Exception ex) when (ex is IOException or InvalidDataException or SocketException or FormatException or
             System.Runtime.Serialization.SerializationException or UnauthorizedAccessException)
         {

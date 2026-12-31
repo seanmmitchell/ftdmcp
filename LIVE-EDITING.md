@@ -11,7 +11,7 @@ Use the matching 0.7.0 mod and companion. Version 0.7 uses live protocol 7. The 
 
 ## Apply a reviewed change
 
-Pass `Suggested` as `operations` to `preview_edit` on the same ship. Keep the returned `PreviewId` and `Receipt.OperationId`. When the receipt says `preparing`, poll `verify_edit` using that operation ID. Inspect each step, its status, affected grid and cell, material cost and reversibility. Valid independent steps can proceed when others fail. Use `dependsOn` for true prerequisites.
+Pass `Suggested` as `operations` to `preview_edit` on the same ship. Keep the returned `PreviewId` and `Receipt.OperationId`. When the receipt says `preparing`, use `verify_edit` with the same operation ID. For example, `{"operationId":"fit-1","waitMs":5000,"summary":true}` waits for review, completion, a blocker or uncertainty. Omit `waitMs` or pass zero to read immediately. The maximum is 30000 ms. The companion checks at intervals of 100 to 500 ms. A timeout returns the last observed page with `WaitExpired: true` (`waitExpired` in structured output). If no read finished, it reports the attempted ID without inventing counts. Continue checking that ID. Timing out or disconnecting only ends the wait. Never replay the edit. Inspect each step, its status, affected grid and cell, material cost and reversibility. Valid independent steps can proceed when others fail. Use `dependsOn` for true prerequisites.
 
 After the player grants session approval in chat, use `apply_edit` with the same IDs. The example assumes the player approved modifying existing work.
 

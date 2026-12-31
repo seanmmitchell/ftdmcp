@@ -25,9 +25,11 @@ internal static class StartupChecks
     {
         private readonly LocalClient offline = new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
         private int step;
+        private readonly WaitChecks.Bridge waits=new();
 
         public Reply Send(Request request)
         {
+            if (request.Action=="verify_edit") return waits.Send(request);
             Require(request.Action == "startup" && request.Protocol == LiveEdits.Protocol, "Unexpected bridge call");
             int state = step++ % 8;
             if (state == 0) return offline.Send(request);
@@ -123,6 +125,7 @@ internal static class StartupChecks
     internal static async Task Sequence(McpClient client, CancellationToken ct)
     {
         var tools = await client.ListToolsAsync(cancellationToken:ct);
+        await WaitChecks.Sequence(client,ct);
         Require(tools.Single(t=>t.Name=="list_schematics").Description?.StartsWith($"List {Catalog.Designs.Count} ") == true,
             "Wrong discovery count");
         foreach (var expected in new[] { "bridge_unreachable", "designer_unavailable", "incompatible",

@@ -236,7 +236,7 @@ internal static class PlanChecks
         var tools=new BuilderTools(new Bridge(engine));
         Reply Part(int part)=>JsonSerializer.Deserialize<Reply>(
             tools.PreviewEdit("ship",[Op(part)],"transfer",part:part,parts:3))!;
-        Reply Poll()=>JsonSerializer.Deserialize<Reply>(tools.VerifyEdit("transfer"))!;
+        Reply Poll()=>JsonSerializer.Deserialize<Reply>(tools.VerifyEdit("transfer").GetAwaiter().GetResult())!;
         var original=R("preview_edit","transfer");
         original.Operations=[Op(9)];
         var old=engine.Execute(original);
