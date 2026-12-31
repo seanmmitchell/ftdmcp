@@ -194,8 +194,12 @@ public sealed partial class BuilderTools
                 if (!reply.Ok || reply.Receipt is not { } receipt) return Output(reply);
                 if (receipt.OperationId!=operationId)
                     return Output(Reply.Fail("Unexpected operation ID. Inspect the original operation before proceeding."));
-                if (receipt.Status is not ("pending" or "preparing") ||
-                    receipt.Counts?.Any(p=>p.Value>0 && p.Key is "unknown" or "partial" or "waiting_materials" or "cancelled" or "skipped" or "invalid")==true)
+                // Preflight keeps scanning after an invalid or unfunded row. Selective
+                // undo also marks intentionally retained rows skipped from the outset.
+                bool Has(string status)=>receipt.Counts?.GetValueOrDefault(status)>0;
+                if (receipt.Status is not ("pending" or "preparing") || Has("unknown") || Has("partial") ||
+                    Has("cancelled") || receipt.Status=="pending" &&
+                    (Has("waiting_materials") || Has("invalid") || receipt.OriginalId==null && Has("skipped")))
                     return Output(reply);
                 latest=reply;
                 await Task.Delay(delay,token);
