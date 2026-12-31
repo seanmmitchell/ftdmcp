@@ -66,6 +66,26 @@ Use `inspect_construct` and `list_ships` before editing. Preview with `preview_e
 
 For a local HTTP client, run `.\ftdmcp.exe mcp --http` and connect to `http://127.0.0.1:26865/mcp`. Keep the listener private. It has no built-in account authentication. The local game bridge creates a per-run session file under `%LOCALAPPDATA%\FtdMcp`. Keep that file out of logs and bug reports.
 
+### Share one MCP host across chats
+
+For one connection, plain `mcp` avoids the extra relay. The portable executable keeps its embedded assemblies uncompressed so Windows can share mapped pages across processes. The extracted file takes more disk space. The download stays zipped.
+
+When several chats run the same companion, append `--shared` to the stdio arguments. For Codex, use this command from the new build folder and reconnect the client.
+
+```powershell
+codex mcp add ftdmcp -- (Resolve-Path .\ftdmcp.exe).Path mcp --shared
+```
+
+Use `"args": ["mcp", "--shared"]` in a JSON configuration. Each client still has a small stdio relay process. The first relay starts a worker automatically. Further relays connect through separate current-user pipes to the same worker. No HTTP port is opened. Use plain `mcp` for a dedicated process or if your client blocks child processes or local pipes.
+
+The worker exits **60 seconds after the last relay disconnects**. An open chat can stay quiet indefinitely. Closing the game alone does not disconnect a chat. Set `FTDMCP_IDLE_SECONDS` in the client environment to change the grace period (1–86400 seconds). Clients must use the same build, installation folder, user profile, elevation, mode and timeout to share. Settings such as `ResponseKiB` reload only after every shared chat closes and the worker exits. `mcp --shared --demo` shares a separate offline board which resets on worker exit.
+
+The first relay is the parent process of the worker. A client that force-closes its whole process tree also ends the worker and disconnects the other chats. Reconnecting starts a new one. Use plain `mcp` for such a client.
+
+The worker does not replay interrupted requests. If the connection drops during an edit, reconnect and check the original operation with `verify_edit`. Live plans and approvals belong to the game. See [preview expiry](LIVE-EDITING.md#apply-a-reviewed-change).
+
+The companion checks its managed heap once tool calls and discovery have been quiet for 30 seconds and at least five minutes have passed since its last requested compaction. It requests compaction at 128 MiB, or at 64 MiB under high system memory pressure. The game keeps its own garbage collection policy.
+
 ### Optional building and session guidance
 
 Try “Build me a sub for coastal patrol” or “Check this destroyer's steering and repairs, then put the main guns and missiles on separate inputs.” The [builder skill](.agents/skills/ftd-builder/SKILL.md) helps the assistant compare presets, explain tradeoffs and plan edits. It works through chat. F8 still uses [fixed phrases](USAGE.md).

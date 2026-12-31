@@ -125,5 +125,15 @@ internal static class EngineeringChecks
         if (response.DataJson==null || data.RootElement.TryGetProperty("DataJson",out _) ||
             data.RootElement.GetProperty("Data").GetProperty("Nested")[0].ValueKind!=JsonValueKind.Null)
             throw new Exception("Native data did not round-trip.");
+        foreach (var native in new[]{"null","false","[null,1,2.25]","\"a\\\"b\""})
+        {
+            response.DataJson=native;
+            using var doc=JsonDocument.Parse(tools.WatchShip("ship"));
+            if (doc.RootElement.GetProperty("Data").GetRawText()!=native)
+                throw new Exception("Lost native JSON value "+native);
+        }
+        response.DataJson="true, \"Ok\":false";
+        try { tools.WatchShip("ship"); throw new Exception("Invalid native data accepted."); }
+        catch (JsonException) { }
     }
 }

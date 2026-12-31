@@ -90,7 +90,7 @@ Use matched fresh copies, game speed, scene and load. Compare 16, 80, 150 and 25
 
 ## Optional settings
 
-Copy [ftdmcp.example.json](ftdmcp.example.json) to `%LOCALAPPDATA%\FtdMcp\ftdmcp.json` to override defaults. Both processes read settings at startup. Inspect effective options and warnings in `edit_status`. Frame and group budgets are targets. A native command can take longer than the budget. Set `MaxGroup` to 1 to compare serial dispatch. `ResponseKiB` (8–512, default 32) limits each copy of an MCP reply. Lower it if your client still cuts results.
+Copy [ftdmcp.example.json](ftdmcp.example.json) to `%LOCALAPPDATA%\FtdMcp\ftdmcp.json` to override defaults. Both processes read settings at startup. Inspect effective options and warnings in `edit_status`. Frame and group budgets are targets. A native command can take longer than the budget. Set `MaxGroup` to 1 to compare serial dispatch. `PreviewIdleMinutes` (0–1440, default 30) removes unreviewed previews. Set 0 to keep them. `ResponseKiB` (8–512, default 32) limits each copy of an MCP reply. Lower it if your client still cuts results.
 
 ## Evidence and open checks
 

@@ -16,37 +16,47 @@ public static class ClientContract
         {
             filters.AddListToolsFilter(next=>async (context,ct)=>
             {
-                var result=await next(context,ct);
-                result.Tools=result.Tools.Select(Describe).ToList();
-                return result;
+                IdleMemory.Begin();
+                try
+                {
+                    var result=await next(context,ct);
+                    result.Tools=result.Tools.Select(Describe).ToList();
+                    return result;
+                }
+                finally { IdleMemory.End(); }
             });
             filters.AddCallToolFilter(next=>async (context,ct)=>
             {
-                var call=context.Params;
-                // Default binding ignores unknown JSON members. Reject misspelled constraints
-                // before a caller can accidentally select or preview a broader set.
-                if (call?.Arguments is { } args && call.Name is "refine_selection" or "preview_edit")
+                IdleMemory.Begin();
+                try
                 {
-                    try
+                    var call=context.Params;
+                    // Default binding ignores unknown JSON members. Reject misspelled constraints
+                    // before a caller can accidentally select or preview a broader set.
+                    if (call?.Arguments is { } args && call.Name is "refine_selection" or "preview_edit")
                     {
-                        if (call.Name=="refine_selection")
+                        try
                         {
-                            if (args.TryGetValue("filter",out var filter)) filter.Deserialize<SelectionFilter>(StrictSelectors);
+                            if (call.Name=="refine_selection")
+                            {
+                                if (args.TryGetValue("filter",out var filter)) filter.Deserialize<SelectionFilter>(StrictSelectors);
+                            }
+                            else
+                            {
+                                if (args.TryGetValue("remove",out var remove)) remove.Deserialize<RemovalSelection>(StrictSelectors);
+                                if (args.TryGetValue("replace",out var replace)) replace.Deserialize<ReplacementSelection>(StrictSelectors);
+                            }
                         }
-                        else
+                        catch (JsonException)
                         {
-                            if (args.TryGetValue("remove",out var remove)) remove.Deserialize<RemovalSelection>(StrictSelectors);
-                            if (args.TryGetValue("replace",out var replace)) replace.Deserialize<ReplacementSelection>(StrictSelectors);
+                            string field=call.Name=="refine_selection"?"selection filter":"edit selector";
+                            return Report(call.Name,new CallToolResult { Content=[new TextContentBlock {
+                                Text=JsonSerializer.Serialize(Reply.Fail("Unsupported "+field+". Check field names and types in tools/list.")) }] });
                         }
                     }
-                    catch (JsonException)
-                    {
-                        string field=call.Name=="refine_selection"?"selection filter":"edit selector";
-                        return Report(call.Name,new CallToolResult { Content=[new TextContentBlock {
-                            Text=JsonSerializer.Serialize(Reply.Fail("Unsupported "+field+". Check field names and types in tools/list.")) }] });
-                    }
+                    return Report(call?.Name??"",await next(context,ct),call?.Arguments);
                 }
-                return Report(call?.Name??"",await next(context,ct),call?.Arguments);
+                finally { IdleMemory.End(); }
             });
         });
 

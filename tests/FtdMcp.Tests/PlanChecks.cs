@@ -114,6 +114,7 @@ internal static partial class PlanChecks
         {
             using var m=new MemoryStream();
             Wire.Write(m,r);
+            Must(m.Length==Wire.PacketSize(r),"size probe disagrees with framed request");
             Must(m.Length<1048576,"transport exceeded");
             m.Position=0;
             return engine.Execute(Wire.Read<Request>(m));
@@ -132,6 +133,104 @@ internal static partial class PlanChecks
         Must(result.Ok,result.Message);
         return result;
     }
+    public static void IdlePreviews()
+    {
+        var options=LiveOptions.Current;
+        int previous=options.PreviewIdleMinutes;
+        try
+        {
+            options.PreviewIdleMinutes=1;
+            int now=int.MaxValue-30000;
+            var port=new TestPort();
+            var e=new LiveEdits(port,new ReceiptStore(null),()=>now);
+            Reply Prepare(string id,int cell)
+            {
+                var request=R("preview_edit",id);
+                request.Operations=[Op(cell)];
+                var reply=e.Execute(request);
+                Must(reply.Ok && reply.PreviewId!=null,reply.Message);
+                return reply;
+            }
+            Apply(e,Prepare("submitted",0));
+            var stale=Prepare("stale",1);
+            Prepare("reviewed",2);
+            var guest=R("preview_edit","guest");
+            guest.Requester="guest 2";
+            guest.Operations=[Op(20)];
+            Must(e.Execute(guest).PreviewId!=null,"guest preview failed");
+            var before=e.Execute(R("edit_status","capacity")).Capacity;
+            now=unchecked(now+40000);
+            Must(e.Execute(R("verify_edit","reviewed")).Ok,"review failed");
+            now+=21000;
+            // Check the overlay first. Any request would expire previews by itself.
+            Must(e.Ghosts().Any(g=>g.key=="stale/k1"),"preview expired early");
+            e.Tick(100);
+            Must(!e.Ghosts().Any(g=>g.key=="stale/k1"),"idle preview stayed in the overlay");
+            Must(e.Ghosts().Any(g=>g.key=="guest/k20"),"guest proposal expired with local previews");
+            Must(e.Execute(R("edit_status","capacity")).Capacity>before,"idle draft still charged");
+            Must(e.Execute(R("verify_edit","reviewed")).Ok,"review failed to renew draft");
+            var apply=R("apply_edit","stale");
+            apply.PreviewId=stale.PreviewId;
+            apply.ConfirmSession=apply.EditApproved=true;
+            Must(!e.Execute(apply).Ok && !e.Execute(R("verify_edit","stale")).Ok,"expired preview accepted");
+            e.Tick(100);
+            Must(e.Execute(R("verify_edit","submitted")).Receipt?.Status=="verified","submitted work lost");
+            var asked=Prepare("asked",4);
+            var approve=R("apply_edit","asked");
+            approve.PreviewId=asked.PreviewId;
+            now+=50000;
+            Must(!e.Execute(approve).Ok,"unapproved replacement accepted");
+            now+=50000;
+            approve.ConfirmSession=approve.EditApproved=true;
+            Must(e.Execute(approve).Ok,"preview expired while the player was being asked");
+            e.Tick(100);
+            e.Tick(100);
+            Must(e.Execute(R("verify_edit","asked")).Receipt?.Status=="verified","approved preview was not applied");
+            var undo=R("undo_edit","undo");
+            undo.PreviewOnly=true;
+            undo.OriginalId="submitted";
+            Must(e.Execute(undo).Ok,"undo lost");
+
+            Request Part(int index)
+            {
+                var r=R("preview_edit","multipart-idle");
+                r.Part=index;
+                r.Parts=2;
+                r.Operations=[Op(index+3)];
+                return r;
+            }
+            Must(e.Execute(Part(0)).Staged==1,"initial stage failed");
+            var original=e.Execute(Part(1));
+            Must(original.PreviewId!=null,"multipart preview failed");
+            now+=59000;
+            Must(e.Execute(Part(0)).Staged==1,"retry stage failed");
+            now+=2000;
+            Must(e.Execute(Part(1)).PreviewId==original.PreviewId,"matching retry expired between parts");
+            now+=59000;
+            var changed=Part(0);
+            changed.Operations=[Op(10)];
+            Must(!e.Execute(changed).Ok,"changed retry accepted");
+            now+=2000;
+            Must(!e.Execute(R("verify_edit","multipart-idle")).Ok,"changed retry extended preview lifetime");
+
+            port.SlowUntil=100;
+            var slow=R("preview_edit","slow");
+            slow.Operations=Enumerable.Range(5,30).Select(Op).ToArray();
+            Must(e.Execute(slow).Receipt?.Status=="preparing","expected ongoing preparation");
+            now+=61000;
+            e.Tick(500);
+            Must(e.Execute(R("verify_edit","slow")).Ok,"expired during preflight");
+            options.PreviewIdleMinutes=0;
+            now+=120000;
+            e.Tick();
+            Must(e.Execute(R("verify_edit","slow")).Ok,"expiry disabled");
+            options.PreviewIdleMinutes=1;
+            now+=61000;
+            Must(!e.Execute(R("verify_edit","slow")).Ok,"missed expiry between ticks");
+        }
+        finally { options.PreviewIdleMinutes=previous; }
+    }
+
     public static void RejectedPreviewHistory()
     {
         var options=LiveOptions.Current;
@@ -633,9 +732,11 @@ internal static partial class PlanChecks
         var path=Path.GetTempFileName();
         try
         {
-            File.WriteAllText(path,"{\"FrameBudgetMs\":4,\"PageSize\":16}");
+            File.WriteAllText(path,"{\"FrameBudgetMs\":4,\"PageSize\":16,\"PreviewIdleMinutes\":0}");
             var cfg=LiveOptions.Load(path);
-            Must(cfg is {FrameBudgetMs:4,PageSize:16,MaxGroup:32,Warning:null},cfg.Warning??"options");
+            Must(cfg is {FrameBudgetMs:4,PageSize:16,MaxGroup:32,PreviewIdleMinutes:0,Warning:null},cfg.Warning??"options");
+            File.WriteAllText(path,"{\"PreviewIdleMinutes\":1441}");
+            Must(LiveOptions.Load(path) is {Warning:not null,PreviewIdleMinutes:30},"invalid preview timeout");
             File.WriteAllText(path,"{\"FrameBudgetMs\":999}");
             Must(LiveOptions.Load(path).Warning!=null,"invalid budget");
         }

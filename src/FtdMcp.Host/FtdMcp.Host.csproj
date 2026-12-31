@@ -5,6 +5,7 @@
     <AssemblyName>ftdmcp</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="FtdMcp.Tests" />
     <ProjectReference Include="../FtdMcp.Core/FtdMcp.Core.csproj" />
     <EmbeddedResource Include="../../fleet/designs.json" LogicalName="fleet.json" />
     <EmbeddedResource Include="../../.agents/skills/ftd-builder/SKILL.md" LogicalName="ftd-builder.md" />

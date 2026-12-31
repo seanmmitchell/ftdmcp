@@ -6,6 +6,24 @@ public sealed partial class LiveEdits
     private const int MaterialRetryMs=750;
     private int lightFrames;
     private long lastFrame;
+    private int lastPreviewSweep;
+    private int Now()=>clock?.Invoke()??Environment.TickCount;
+    private void ExpirePreviews(bool onRequest=false)
+    {
+        int minutes=LiveOptions.Current.PreviewIdleMinutes;
+        if (minutes==0 || drafts.Count==0) return;
+        int now=Now();
+        if (!onRequest && unchecked((uint)(now-lastPreviewSweep))<1000) return;
+        lastPreviewSweep=now;
+        // Multiplayer proposals have a separate lifetime managed by ProposalChannel.
+        List<string>? expired=null;
+        foreach (var draft in drafts.Values)
+            if (draft.Requester==null && draft.Receipt.Status=="preview" &&
+                unchecked((uint)(now-draft.PreviewTouched))>=minutes*60000)
+                (expired??=new List<string>()).Add(draft.Id);
+        if (expired!=null) foreach (var id in expired) drafts.Remove(id);
+    }
+
     public void Tick(int milliseconds=0)
     {
         var options=LiveOptions.Current;
@@ -18,6 +36,7 @@ public sealed partial class LiveEdits
         if (queue.Count==0 && drafts.Count==0 && grants.Count==0 && uploads.Count==0 &&
             jobs.Count<=options.HistoryLimit) return;
         SyncActor();
+        ExpirePreviews();
         if (uploads.Count!=0)
             foreach (var pair in uploads.Where(x=>unchecked((uint)(Environment.TickCount-(int)x.Value.Touched))>300000).ToArray())
                 uploads.Remove(pair.Key);

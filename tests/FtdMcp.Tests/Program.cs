@@ -63,6 +63,13 @@ Check("assembly moves, stamps and safety",AssemblyChecks.Run);
 Check("orthographic rendering, fairing and orientation",GeometryChecks.Verify);
 Check("native batch conflicts, safe undo, actor scope and stale previews", LiveChecks.Collaboration);
 Check("Receipt coalescing, proposal history and MCP diagnostics", ClientReliabilityChecks.Verify);
+Check("Idle cleanup waits for both the quiet period and the previous collection cooldown",()=>
+{
+    Require(IdleMemory.CheckAt(1000,0)==31000);
+    Require(IdleMemory.CheckAt(40000,331000)==331000);
+    Require(IdleMemory.CheckAt(330000,331000)==360000);
+});
+Check("Idle previews release capacity while reviewed and submitted plans survive",PlanChecks.IdlePreviews);
 Check("Startup preserves previews and redacts bridge details", StartupChecks.Contract);
 Check("Large replies keep every object whole, resume exactly and end with the omission", ResponseLimitChecks.Pages);
 Check("Oversized plans are omitted whole and previewed in full by saved ID", ResponseLimitChecks.Plans);
@@ -725,6 +732,8 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         if (child.ExitCode != 0) Console.Error.WriteLine(errors.Result);
     }
 });
+Check("Concurrent shared MCP clients, disconnect, idle shutdown and cold restart",
+    ()=>SharedHostChecks.Run(stdioTools).GetAwaiter().GetResult());
 Check("Startup across offline and reconnected stdio clients", () => StartupChecks.Stdio().GetAwaiter().GetResult());
 if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("FTDMCP_TEST_EXE") is string published)
     Check("Windows keeps the running single-file bundle available until shutdown",

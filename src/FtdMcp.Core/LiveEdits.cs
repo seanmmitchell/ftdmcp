@@ -42,7 +42,7 @@ public sealed partial class Reply
     public string[]? PendingEdits { get; set; }
 }
 
-public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
+public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal, Func<int>? clock=null)
 {
     public const int Protocol = 7;
     public static bool IsEngineering(string action) => action is "region_map" or
@@ -66,7 +66,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         public string? Requester;
         public long Next, Submitted, MaterialRetryAt;
         public TimingWindow? Timing;
-        public int Checked;
+        public int Checked,PreviewTouched;
         public int ScanAt;
         public bool BudgetYielded;
         public EditStep[]? Checkpoint;
@@ -255,6 +255,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
                 r.Remove!=null && r.Replace!=null || r.RequestHost || r.Requester!=null))
                 return Reply.Fail("Choose one selector for a local preview. Guests must propose explicit operations.");
             SyncActor();
+            ExpirePreviews(onRequest:true);
             stagedHashes=null;
             if (r.Part!=null || r.Parts!=null)
             {
@@ -390,7 +391,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
                 return view;
             }
             var prior=journal.Find(id);
-            return prior==null ? Reply.Fail("Unknown operation ID. Inspect the ship before issuing new work.") : Result(prior,summary:r.Summary,offset:r.Offset,request:r);
+            return prior==null ? Reply.Fail("Unknown operation ID or expired preview. Inspect the ship before issuing new work.") : Result(prior,summary:r.Summary,offset:r.Offset,request:r);
         }
         if (r.Action=="search_blocks" || (r.Action=="describe_block" && r.ShipId==null)) return port.Read(r);
         if (string.IsNullOrWhiteSpace(r.ShipId)) return Reply.Fail("Supply the live shipId from list_ships.");
@@ -518,8 +519,10 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         {
             if (r.Operations!=null || r.Budget!=null || r.Requirements!=null ||
                 !drafts.TryGetValue(opId,out var draft) || draft.PreviewId!=r.PreviewId || draft.Ship!=ship)
-                return Reply.Fail("Use exactly the reviewed ship, operation ID and preview ID. Preview changed inputs again.");
+                return Reply.Fail("Use exactly the reviewed ship, operation ID and preview ID. If the preview expired or its inputs changed, preview again.");
             b=draft;
+            // A refused apply usually means the player is being asked. Keep the preview for the answer.
+            b.PreviewTouched=Now();
             if (b.Receipt.Status!="preview") return Reply.Fail("Preflight still in progress. Review verify_edit before applying.");
             if (!r.EditApproved && RequiresEditApproval(b))
                 return Reply.Fail("Changes to existing work or drive settings require editApproved=true under ship approval. The same preview remains available.");
@@ -566,6 +569,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
 
     private Reply PreviewSummary(Batch b,int offset=0,bool summary=false,Request? request=null)
     {
+        b.PreviewTouched=Now();
         var result=Result(b.Receipt,b.PreviewId,summary,offset,request:request,suggested:b.Ops);
         if (!result.Ok) return result;
         if (result.Display!=null)
@@ -700,6 +704,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         }
         while (b.Checked<b.Order.Length && timer.ElapsedMilliseconds<milliseconds);
         b.Receipt.Status=b.Checked==b.Order.Length ? "preview" : "preparing";
+        if (b.Receipt.Status=="preview") b.PreviewTouched=Now();
     }
 
     private static bool Essential(EditOp op)

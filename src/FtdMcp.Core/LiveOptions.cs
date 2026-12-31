@@ -11,6 +11,7 @@ public sealed class LiveOptions
     public static readonly LiveOptions Current=Load(Path.Combine(Path.GetDirectoryName(Wire.Endpoint)!,"ftdmcp.json"));
     public int FrameBudgetMs { get; set; }=2;
     public int VerificationTimeoutMs { get; set; }=15000;
+    public int PreviewIdleMinutes { get; set; }=30;
     public int PageSize { get; set; }=24;
     public int HistoryLimit { get; set; }=96;
     public int MaxGroup { get; set; }=32;
@@ -22,9 +23,9 @@ public sealed class LiveOptions
 
     public sealed class Input
     {
-        public int? FrameBudgetMs, VerificationTimeoutMs, PageSize, HistoryLimit, MaxGroup, PlanMemoryMiB, ResponseKiB;
+        public int? FrameBudgetMs, VerificationTimeoutMs, PreviewIdleMinutes, PageSize, HistoryLimit, MaxGroup, PlanMemoryMiB, ResponseKiB;
         public bool? AdaptiveBudget, CompactProgress;
-        public Input() { FrameBudgetMs=VerificationTimeoutMs=PageSize=HistoryLimit=MaxGroup=PlanMemoryMiB=ResponseKiB=null; AdaptiveBudget=CompactProgress=null; }
+        public Input() { FrameBudgetMs=VerificationTimeoutMs=PreviewIdleMinutes=PageSize=HistoryLimit=MaxGroup=PlanMemoryMiB=ResponseKiB=null; AdaptiveBudget=CompactProgress=null; }
     }
     public static LiveOptions Load(string path)
     {
@@ -44,6 +45,7 @@ public sealed class LiveOptions
             return new LiveOptions {
                 FrameBudgetMs=Value(i.FrameBudgetMs,2,1,12,nameof(FrameBudgetMs)),
                 VerificationTimeoutMs=Value(i.VerificationTimeoutMs,15000,1000,60000,nameof(VerificationTimeoutMs)),
+                PreviewIdleMinutes=Value(i.PreviewIdleMinutes,30,0,1440,nameof(PreviewIdleMinutes)),
                 PageSize=Value(i.PageSize,24,4,96,nameof(PageSize)),
                 HistoryLimit=Value(i.HistoryLimit,96,4,1024,nameof(HistoryLimit)),
                 MaxGroup=Value(i.MaxGroup,32,1,128,nameof(MaxGroup)),
