@@ -36,7 +36,7 @@ try {
         'Measure-BulkEdit.ps1', 'fleet/designs.json', 'fleet/DESIGNS.md', 'fleet/gallery.html',
         'fleet/Mistral.png', 'README.md', 'USAGE.md', 'CONTRIBUTING.md', 'ENGINEERING.md',
         'VEHICLES.md', 'GEOMETRY.md', 'ASSEMBLIES.md', 'LIVE-EDITING.md', 'PLAN.md',
-        'CLIENT-RELIABILITY.md', "RELEASE-$baseVersion.md", 'AGENTS.md', '.agents/skills/ftd-builder/SKILL.md',
+        'CLIENT-RELIABILITY.md', "RELEASE-$baseVersion.md", 'AGENTS.md', 'LLM.md', '.agents/skills/ftd-builder/SKILL.md',
         '.claude/skills/ftd-builder/SKILL.md'
     )
     $files = Get-ChildItem -LiteralPath $bundle -File -Recurse -Force | ForEach-Object {
