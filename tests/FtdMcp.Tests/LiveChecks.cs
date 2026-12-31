@@ -415,6 +415,25 @@ internal static class LiveChecks
         Assert(console.Capture().ApprovedShipId==null,"revoke");
     }
 
+    public static void Banner()
+    {
+        var engine=new LiveEdits(new Port(),new ReceiptStore(null));
+        Assert(engine.OfferBanner()==null,"no banner without an offer");
+        var local=engine.Execute(Preview("banner",Place(20)));
+        string shown=engine.OfferBanner() ?? "";
+        Assert(shown.Contains("1 step(s)") && shown.EndsWith("materials."),"banner keeps the plan summary");
+        Assert(!shown.Contains("Approve"),"banner omits the approval prompt");
+        Assert(local.Offer?.Description==shown+" Approve this ship for this session.","chat and voice keep the prompt");
+        Assert(engine.Execute(Commit(local)).Ok && engine.OfferBanner()==null,"banner clears once applied");
+
+        engine=new LiveEdits(new Port(),new ReceiptStore(null));
+        var guest=Preview("guest-banner",Place(20)); guest.Requester="guest 2";
+        var review=engine.Execute(guest);
+        shown=engine.OfferBanner() ?? "";
+        Assert(shown.StartsWith("Host review for guest 2 | ") && !shown.Contains("Approve"),"host banner");
+        Assert(review.Offer?.Description==shown+" Approve only this proposal as host.","host prompt stays in chat");
+    }
+
     public static void Proposal()
     {
         var port=new Port();

@@ -136,16 +136,9 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         if (ship != null && grants.Contains(ship)) reply.ApprovedShipId = ship;
         if (ship!=null && port is IAdaptivePort tuning) tuning.DescribeTuning(ship,reply);
         if (ship == null && grants.Count == 1) reply.ApprovedShipId = grants.Single();
-        if (drafts.Count != 1) return;
-        var b = drafts.Values.Single();
-        if (b.Receipt.Status!="preview" || (ship != null && ship != b.Ship)) return;
-        string name;
-        try { name = port.Name(b.Ship); } catch (ArgumentException) { return; }
+        if (Offered(ship) is not Batch b || OfferSummary(b) is not string summary) return;
         reply.Offer = new EditOffer { OperationId=b.Id, PreviewId=b.PreviewId, ShipId=b.Ship,
-            Description=(b.Requester==null ? "" : $"Host review for {b.Requester} | ") +
-                $"{name} [{b.Ship.Substring(0,Math.Min(8,b.Ship.Length))}], {b.Ops.Length} step(s). " +
-                (b.Ops.Any(o=>o.Action is not ("place" or "prefab")) ? "Changes existing work. " : "") +
-                OfferLimits(b) +
+            Description=summary +
                 (b.Requester==null ? "Approve this ship for this session." : "Approve only this proposal as host.") };
     }
 
