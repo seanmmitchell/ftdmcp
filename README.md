@@ -62,6 +62,16 @@ Check `edit_status` for the loaded versions. Use `inspect_construct` and `list_s
 
 For a local HTTP client, run `.\ftdmcp.exe mcp --http` and connect to `http://127.0.0.1:26865/mcp`. Keep the listener private. It has no built-in account authentication. The local game bridge creates a per-run session file under `%LOCALAPPDATA%\FtdMcp`. Keep that file out of logs and bug reports.
 
+### Get building guidance
+
+Try “Build me a sub for coastal patrol” or “Check this destroyer's steering and repairs, then put the main guns and missiles on separate inputs.” The [builder skill](.agents/skills/ftd-builder/SKILL.md) helps the assistant compare presets, explain tradeoffs and plan a Designer trial. It works through chat. F8 still uses [fixed phrases](USAGE.md).
+
+The companion sends the same guide over stdio and HTTP in the [MCP initialization response](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult). Reconnect after updating the companion. Clients decide whether to use the instructions. If yours skips them, attach the skill file as project context or use local skill discovery.
+
+- [Codex](https://learn.chatgpt.com/docs/build-skills) can discover `.agents/skills/ftd-builder` in this project.
+- For [Claude Code](https://code.claude.com/docs/en/skills), copy that folder into your project's `.claude/skills/` to use `/ftd-builder`. Refresh the copy when updating.
+- Other clients can read [AGENTS.md](AGENTS.md) and follow its link to the same file.
+
 ### Use F8
 
 Run **Start-Voice.cmd** in the build folder. With an English Windows speech recognizer and a microphone, hold F8, say **“Build two sleek frigates”**, then release. Review the preview before saying **“Build it”** or **“Cancel”**. Voice uses a fixed [command vocabulary](USAGE.md). For free-form design requests, use an MCP client.

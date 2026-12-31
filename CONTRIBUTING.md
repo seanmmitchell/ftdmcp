@@ -11,6 +11,13 @@ Use `dev` as the base for feature branches and pull requests. Keep `main` for re
 | `src/FtdMcp.Mod` | Game integration, native commands, permissions and readback |
 | `tests/FtdMcp.Tests` | Executable checks, isolated game API fixture and demo client |
 | `fleet` | Reference designs, gallery and generator |
+| `.agents/skills/ftd-builder` | Shared player guidance for the companion and local agents |
+
+## Update the builder skill
+
+Edit [SKILL.md](.agents/skills/ftd-builder/SKILL.md) once. Keep the name and description in the YAML header and make the body usable without a checkout. The host embeds the body as MCP instructions. [AGENTS.md](AGENTS.md) points local agents to the same source. Keep client setup in the README.
+
+Check recommendations against tool schemas, native block settings and the fleet catalog. Try an underspecified request such as “build me a sub” and a specific one such as “keep my rudder and split guns and missiles across two inputs”. Check that the assistant respects existing choices and stops at the appropriate approval boundary. The offline suite checks instruction delivery on both transports. The release rehearsal also checks the packaged guide and published host.
 
 ## Before submitting
 

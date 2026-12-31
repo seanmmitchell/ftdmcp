@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using FtdMcp.Core;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 namespace FtdMcp.Host;
 
@@ -10,8 +11,17 @@ namespace FtdMcp.Host;
 // existing callers and serve a short structured summary without duplicating large meshes or receipts.
 public static class ClientContract
 {
-    public static IMcpServerBuilder WithBuilderContract(this IMcpServerBuilder server) =>
-        server.WithRequestFilters(filters =>
+    public static IMcpServerBuilder WithBuilderContract(this IMcpServerBuilder server)
+    {
+        // Ship the same guidance to clients without access to the repository.
+        using var reader = new StreamReader(typeof(ClientContract).Assembly.GetManifestResourceStream("ftd-builder.md")
+            ?? throw new InvalidOperationException("Missing embedded builder skill."));
+        var skill = reader.ReadToEnd().ReplaceLineEndings("\n").Split("\n---\n", 2);
+        if (skill.Length != 2 || !skill[0].StartsWith("---\n", StringComparison.Ordinal) || string.IsNullOrWhiteSpace(skill[1]))
+            throw new InvalidDataException("Expected builder skill frontmatter followed by instructions.");
+        var instructions = skill[1].Trim();
+        server.Services.Configure<McpServerOptions>(options => options.ServerInstructions = instructions);
+        return server.WithRequestFilters(filters =>
         {
             filters.AddListToolsFilter(next=>async (context,ct)=>
             {
@@ -22,6 +32,7 @@ public static class ClientContract
             filters.AddCallToolFilter(next=>async (context,ct)=>
                 Report(context.Params?.Name??"",await next(context,ct)));
         });
+    }
 
     // Don't mutate the SDK's shared tool object. Concurrent HTTP requests can use it.
     public static Tool Describe(Tool source)

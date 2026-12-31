@@ -16,6 +16,7 @@ if (args is ["--designer-proof"] or ["--demo-proof"])
 
 int passed = 0;
 string[] stdioTools=[];
+string builderInstructions = "";
 void Check(string test, Action body)
 {
     body();
@@ -475,6 +476,12 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         }
         var init = Rpc("initialize",new { protocolVersion = "2025-11-25", capabilities = new {}, clientInfo = new { name = "test", version = "1" } });
         Require(init.TryGetProperty("serverInfo", out _));
+        var skill = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "SKILL.md"));
+        int headerEnd = Array.IndexOf(skill, "---", 1);
+        Require(skill[0] == "---" && headerEnd > 1, "Builder skill metadata missing.");
+        builderInstructions = string.Join("\n", skill.Skip(headerEnd + 1)).Trim();
+        Require(builderInstructions.Length > 0 && init.GetProperty("instructions").GetString() == builderInstructions,
+            "Stdio must deliver the shared builder skill without its metadata.");
         child.StandardInput.WriteLine("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
         var tools=Rpc("tools/list",new {}).GetProperty("tools").EnumerateArray().ToArray();
         Require(tools.Length>=47 && tools.Any(x=>x.GetProperty("name").GetString()=="edit_status"));
@@ -683,6 +690,7 @@ async Task VerifyHttp(bool live)
         Require(rejected.StatusCode == System.Net.HttpStatusCode.Forbidden);
         await using var transport = new HttpClientTransport(new() { Endpoint = endpoint }, http);
         await using var client = await McpClient.CreateAsync(transport, cancellationToken: ct);
+        Require(client.ServerInstructions == builderInstructions, "HTTP and stdio builder instructions differ.");
         var tools = await client.ListToolsAsync(cancellationToken: ct);
         Require(tools.Select(t=>t.Name).Order().SequenceEqual(stdioTools),"HTTP and stdio discovery differ.");
         var result = await client.CallToolAsync("inspect_construct", cancellationToken: ct);
