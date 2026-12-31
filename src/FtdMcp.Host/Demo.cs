@@ -32,6 +32,7 @@ public sealed partial class DemoDesigner(DemoBoard board, string player) : IDesi
     private DemoGrid Grid => board.Grids[selected];
     public int X { get; set; }
     public bool Active { get; set; } = true;
+    public bool DesignerAvailable => Active;
     public string? Target => Active ? $"demo/{player}/{X}/{y}/{z}/{selected}" : null;
     public string Marker => $"Demo at ({X},{y},{z}), {Grid.Blocks.Count} occupied cells";
     private IEnumerable<(int X,int Y,int Z)> Cells(Deck d) => d.Cells().Select(c => (X + c.X, y, z + c.Z));
@@ -110,7 +111,7 @@ public sealed class DemoClient : IBuilder
     {
         lock (session)
         {
-            game.Live.Tick(20);
+            if (request.Action != "startup") game.Live.Tick(20);
             return session.Execute(request);
         }
     }

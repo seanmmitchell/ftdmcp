@@ -72,13 +72,15 @@ public sealed class LocalClient(string? file = null) : IBuilder
             if (session.Length != 2 || !int.TryParse(session[0], out int port) || port is < 1 or > 65535 || session[1].Length != 44)
                 throw new InvalidDataException("Bad session file.");
             var key = Convert.FromBase64String(session[1]);
-            using var client = new TcpClient { ReceiveTimeout = 32000, SendTimeout = 1500 };
+            using var client = new TcpClient { ReceiveTimeout = request.Action == "startup" ? 2500 : 32000, SendTimeout = 1500 };
             client.Connect(IPAddress.Loopback, port);
             using var stream = client.GetStream();
             stream.Write(key, 0, key.Length);
             request.Expires = DateTimeOffset.UtcNow.AddSeconds(2).ToUnixTimeMilliseconds();
             Wire.Write(stream, request);
-            return Wire.Read<Reply>(stream);
+            var reply = Wire.Read<Reply>(stream) ?? throw new InvalidDataException("Empty bridge reply.");
+            if (request.Action is "startup" or "inspect" or "edit_status") reply.BridgeReachable = true;
+            return reply;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or SocketException or FormatException or
             System.Runtime.Serialization.SerializationException or UnauthorizedAccessException)

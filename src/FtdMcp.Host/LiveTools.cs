@@ -55,7 +55,20 @@ public sealed partial class BuilderTools
         var elapsed=Stopwatch.StartNew();
         var result=bridge.Send(r);
         if (result.Ok && result.Protocol!=LiveEdits.Protocol)
-            return Reply.Fail("Use the 0.7 MCP and game mod together. Compare versions with inspect_construct.");
+        {
+            var rejected=Reply.Fail("Use the 0.7 MCP and game mod together. Compare versions with startup_check.");
+            if (r.Action=="edit_status")
+            {
+                // Discard the incompatible payload but keep the evidence for the compatibility report.
+                rejected.BridgeReachable=true;
+                rejected.Protocol=result.Protocol;
+                rejected.ModVersion=result.ModVersion;
+                rejected.ModBuild=result.ModBuild;
+                rejected.ModInfo=result.ModInfo;
+                rejected.DesignerAvailable=result.DesignerAvailable;
+            }
+            return rejected;
+        }
         bool selection=r.Action=="preview_edit" && (r.Remove!=null || r.Replace!=null);
         if (selection || r.Action is "apply_edit" or "undo_edit")
         {

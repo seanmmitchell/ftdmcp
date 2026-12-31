@@ -33,6 +33,8 @@ internal static class SharedHostChecks
             var tools=await Call("tools/list",new {});
             if (!tools.GetProperty("tools").EnumerateArray().Select(t=>t.GetProperty("name").GetString()).Order()
                 .SequenceEqual(expected)) throw new Exception("Shared discovery differs from stdio.");
+            var startup=await Call("tools/call",new {name="startup_check",arguments=new {}});
+            StartupChecks.Ready(startup.GetProperty("structuredContent"),expected.Length);
             return pid;
         }
 

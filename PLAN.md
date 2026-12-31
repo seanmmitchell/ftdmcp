@@ -4,7 +4,8 @@
 
 Use the [candidate guide](RELEASE-0.7.0.md) and disposable copies in Designer. This is a staged build for player testing.
 
-- [x] Compile against the installed 4.4.5 libraries. Check 47 tools, matching transports, all 15 presets, linked plans, partial cancellation, grouped undo, recovery reporting and six-profile tuning calculations offline.
+- [x] Compile against the installed 4.4.5 libraries. Check 48 tools, startup diagnostics over stdio and HTTP, all 18 presets, linked plans, partial cancellation, grouped undo, recovery reporting and six-profile tuning calculations offline.
+- [ ] Run `startup_check` from a fresh client at the game menu and again in Neter Designer. Check for `designer_unavailable` followed by `ready` with the same mod fingerprint.
 - [ ] Measure replacement and erasure on matched copies. Check unrelated blocks, connectivity, material totals and undo ownership.
 - [ ] Check initial drive settings and differential turns under load. Compare the six profiles on representative vehicles.
 - [ ] Test loss of the agent connection, recovery reports, adaptive policy limits and baseline versus promoted blueprint saves.

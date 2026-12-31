@@ -19,6 +19,7 @@ internal sealed partial class Designer : IDesigner, IDisposable, ILiveDesigner, 
     private SavedSubObject? armed;
     private readonly PreviewMesh ghost = new();
     private readonly Shipyard yard = new();
+    public bool DesignerAvailable => yard.Active;
     private readonly FleetDirectory directory = new();
     private string? waterTarget;
     private Deck? shown;
