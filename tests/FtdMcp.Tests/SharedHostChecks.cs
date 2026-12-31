@@ -65,6 +65,14 @@ internal static class SharedHostChecks
             if (!process.WaitForExit(5000) || process.ExitCode!=0) throw new Exception("Shared relay failed to exit.");
         }
 
+        // A client can wait for its streams to end as well as for the process.
+        public async Task CloseStreams()
+        {
+            Close();
+            await Task.WhenAll(process.StandardOutput.ReadToEndAsync(),process.StandardError.ReadToEndAsync())
+                .WaitAsync(TimeSpan.FromSeconds(5));
+        }
+
         public void Dispose()
         {
             if (!process.HasExited) process.Kill();
@@ -98,7 +106,12 @@ internal static class SharedHostChecks
         using var c=new Client();
         using var restarted=Process.GetProcessById(await c.Initialize(expected));
         await c.Inspect("search_blocks");
-        c.Close();
+        // The client that started the worker must be free to leave while another stays connected.
+        using var d=new Client();
+        if (await d.Initialize(expected)!=restarted.Id) throw new Exception("Second client started another worker.");
+        await c.CloseStreams();
+        await d.Inspect("search_blocks");
+        d.Close();
         if (!restarted.WaitForExit(10000)) throw new Exception("Restarted worker did not shut down.");
     }
 }

@@ -64,7 +64,7 @@ public sealed class SavedResults(Func<long>? clock=null)
     }
 
     public static Reply Missing() => Reply.Fail(
-        "Saved list unavailable for this ship. Repeat the original request after expiry, release or a companion restart.");
+        "Saved list unavailable for this ship. Repeat the original request after expiry, release or a companion restart. Newer lists can also replace it.");
 
     public static Reply Unsupported() => Reply.Fail(
         "This ID holds a saved plan or report, not live blocks. Page it with inspect_selection or pass a plan ID as preview_edit.selectionId.");

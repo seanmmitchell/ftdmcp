@@ -154,11 +154,19 @@ internal static partial class PlanChecks
             Apply(e,Prepare("submitted",0));
             var stale=Prepare("stale",1);
             Prepare("reviewed",2);
+            var guest=R("preview_edit","guest");
+            guest.Requester="guest 2";
+            guest.Operations=[Op(20)];
+            Must(e.Execute(guest).PreviewId!=null,"guest preview failed");
             var before=e.Execute(R("edit_status","capacity")).Capacity;
             now=unchecked(now+40000);
             Must(e.Execute(R("verify_edit","reviewed")).Ok,"review failed");
             now+=21000;
+            // Check the overlay first. Any request would expire previews by itself.
+            Must(e.Ghosts().Any(g=>g.key=="stale/k1"),"preview expired early");
             e.Tick(100);
+            Must(!e.Ghosts().Any(g=>g.key=="stale/k1"),"idle preview stayed in the overlay");
+            Must(e.Ghosts().Any(g=>g.key=="guest/k20"),"guest proposal expired with local previews");
             Must(e.Execute(R("edit_status","capacity")).Capacity>before,"idle draft still charged");
             Must(e.Execute(R("verify_edit","reviewed")).Ok,"review failed to renew draft");
             var apply=R("apply_edit","stale");
@@ -167,6 +175,17 @@ internal static partial class PlanChecks
             Must(!e.Execute(apply).Ok && !e.Execute(R("verify_edit","stale")).Ok,"expired preview accepted");
             e.Tick(100);
             Must(e.Execute(R("verify_edit","submitted")).Receipt?.Status=="verified","submitted work lost");
+            var asked=Prepare("asked",4);
+            var approve=R("apply_edit","asked");
+            approve.PreviewId=asked.PreviewId;
+            now+=50000;
+            Must(!e.Execute(approve).Ok,"unapproved replacement accepted");
+            now+=50000;
+            approve.ConfirmSession=approve.EditApproved=true;
+            Must(e.Execute(approve).Ok,"preview expired while the player was being asked");
+            e.Tick(100);
+            e.Tick(100);
+            Must(e.Execute(R("verify_edit","asked")).Receipt?.Status=="verified","approved preview was not applied");
             var undo=R("undo_edit","undo");
             undo.PreviewOnly=true;
             undo.OriginalId="submitted";

@@ -78,7 +78,9 @@ codex mcp add ftdmcp -- (Resolve-Path .\ftdmcp.exe).Path mcp --shared
 
 Use `"args": ["mcp", "--shared"]` in a JSON configuration. Each client still has a small stdio relay process. The first relay starts a worker automatically. Further relays connect through separate current-user pipes to the same worker. No HTTP port is opened. Use plain `mcp` for a dedicated process or if your client blocks child processes or local pipes.
 
-The worker exits **60 seconds after the last relay disconnects**. An open chat can stay quiet indefinitely. Closing the game alone does not disconnect a chat. Set `FTDMCP_IDLE_SECONDS` in the client environment to change the grace period (1–86400 seconds). Clients must use the same build, installation folder, user profile, mode and timeout to share. `mcp --shared --demo` shares a separate offline board which resets on worker exit.
+The worker exits **60 seconds after the last relay disconnects**. An open chat can stay quiet indefinitely. Closing the game alone does not disconnect a chat. Set `FTDMCP_IDLE_SECONDS` in the client environment to change the grace period (1–86400 seconds). Clients must use the same build, installation folder, user profile, elevation, mode and timeout to share. Settings such as `ResponseKiB` reload only after every shared chat closes and the worker exits. `mcp --shared --demo` shares a separate offline board which resets on worker exit.
+
+The first relay is the parent process of the worker. A client that force-closes its whole process tree also ends the worker and disconnects the other chats. Reconnecting starts a new one. Use plain `mcp` for such a client.
 
 The worker does not replay interrupted requests. If the connection drops during an edit, reconnect and check the original operation with `verify_edit`. Live plans and approvals belong to the game. See [preview expiry](LIVE-EDITING.md#apply-a-reviewed-change).
 

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using FtdMcp.Core;
@@ -19,8 +20,10 @@ internal static class SharedHost
         if (!int.TryParse(idle,out int seconds) || seconds is <1 or >86400)
             throw new ArgumentException("FTDMCP_IDLE_SECONDS must be between 1 and 86400.");
         // Separate copies, rebuilt binaries, user profiles and demo boards must never mix.
+        // Windows also refuses current-user pipes between elevated and normal processes.
         var identity=string.Join('|',Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            AppContext.BaseDirectory,typeof(SharedHost).Module.ModuleVersionId,demo,seconds);
+            AppContext.BaseDirectory,typeof(SharedHost).Module.ModuleVersionId,demo,seconds,
+            Environment.IsPrivilegedProcess);
         var name="ftdmcp-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..24];
         if (worker) await Listen(name,demo,TimeSpan.FromSeconds(seconds));
         else await Relay(name,demo);
@@ -40,12 +43,18 @@ internal static class SharedHost
         start.ArgumentList.Add("mcp");
         start.ArgumentList.Add("--shared-worker");
         if (demo) start.ArgumentList.Add("--demo");
-        // The worker must not keep the launching client's stdio handles alive.
+        // Windows passes every inheritable handle to a child, even with redirected stdio. The worker would
+        // hold this client's streams open after the relay exits, and the client could wait on them forever.
+        if (OperatingSystem.IsWindows())
+            foreach (int id in new[]{-10,-11,-12}) SetHandleInformation(GetStdHandle(id),1,0);
         using var child=Process.Start(start)!;
         child.StandardInput.Close();
         child.StandardOutput.Close();
         child.StandardError.Close();
     }
+
+    [DllImport("kernel32.dll")] private static extern IntPtr GetStdHandle(int id);
+    [DllImport("kernel32.dll")] private static extern bool SetHandleInformation(IntPtr handle,uint mask,uint flags);
 
     private static NamedPipeClientStream Connect(string name,bool demo)
     {
