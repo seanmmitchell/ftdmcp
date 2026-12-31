@@ -73,7 +73,7 @@ Try “Build me a sub for coastal patrol” or “Check this destroyer's steerin
 Explore the tools directly. The companion sends no guide at startup and all tools work independently of it. Clients with MCP resource support can discover the guide via `resources/list` and read `ftdmcp://guides/ftd-builder` via `resources/read` over stdio or HTTP. This resource is separate from the in-game `list_resources` tool.
 
 - [Codex](https://learn.chatgpt.com/docs/build-skills) can discover `.agents/skills/ftd-builder` in this project.
-- For [Claude Code](https://code.claude.com/docs/en/skills), copy that folder into your project's `.claude/skills/` to use `/ftd-builder`. Refresh the copy when updating.
+- [Claude Code](https://code.claude.com/docs/en/skills) can discover it here through `.claude/skills/ftd-builder`, which points to the same guide. Use `/ftd-builder` to load it yourself. For another project, copy the `.agents` version into that project's `.claude/skills/` and refresh it when updating.
 - Other clients can read [AGENTS.md](AGENTS.md) and follow its link to the same file.
 
 For a handoff, try “Use the builder guide to summarize this session. What changed, what failed, and what needs a live test?” The assistant can annotate a journal you specify or return the note in chat. It works from session evidence you make available. Reading the guide starts no recording and gives the assistant no access to previous conversations.

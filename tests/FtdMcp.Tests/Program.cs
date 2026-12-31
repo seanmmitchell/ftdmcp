@@ -687,6 +687,11 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         int headerEnd = Array.IndexOf(skill, "---", 1);
         Require(skill[0] == "---" && headerEnd > 1, "Builder skill metadata missing.");
         builderGuide = string.Join("\n", skill.Skip(headerEnd + 1)).Trim();
+        var claude = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "claude", "SKILL.md"));
+        Require(claude.Take(headerEnd + 1).SequenceEqual(skill.Take(headerEnd + 1)), "Claude Code skill metadata differs from the shared skill.");
+        var unknown = System.Text.RegularExpressions.Regex.Matches(builderGuide, "`([a-z]+(?:_[a-z]+)+)`")
+            .Select(m => m.Groups[1].Value).Except(stdioTools).ToArray();
+        Require(unknown.Length == 0, $"Builder guide names unknown tools: {string.Join(", ", unknown)}");
         var resources = Rpc("resources/list", new {}).GetProperty("resources").EnumerateArray();
         var guide = resources.Single(r => r.GetProperty("uri").GetString() == guideUri);
         Require(guide.GetProperty("mimeType").GetString() == "text/markdown");

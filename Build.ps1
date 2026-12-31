@@ -66,6 +66,8 @@ try {
         Copy-Item -LiteralPath $files -Destination $stage
         $skill = New-Item -ItemType Directory -Path (Join-Path $stage '.agents/skills/ftd-builder') -Force
         Copy-Item -LiteralPath '.agents/skills/ftd-builder/SKILL.md' -Destination $skill.FullName
+        $claude = New-Item -ItemType Directory -Path (Join-Path $stage '.claude/skills/ftd-builder') -Force
+        Copy-Item -LiteralPath '.claude/skills/ftd-builder/SKILL.md' -Destination $claude.FullName
         $fleet = New-Item -ItemType Directory -Path (Join-Path $stage 'fleet')
         Copy-Item -LiteralPath 'fleet/designs.json','fleet/DESIGNS.md','fleet/gallery.html','fleet/Mistral.png' -Destination $fleet.FullName
     }

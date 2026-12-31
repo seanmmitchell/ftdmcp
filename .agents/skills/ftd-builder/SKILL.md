@@ -1,11 +1,18 @@
 ---
 name: ftd-builder
-description: Help design, outfit, repair or test From the Depths vehicles, or summarize an FtD MCP session from tool results and receipts. Skip for general tool exploration and unrelated code work.
+description: Use when a player asks about, designs, edits, outfits, repairs or tests a From the Depths vehicle, or wants an FtD MCP session summarized. Load it before the first answer or edit about a ship, including short questions such as “is the armour weak?”. Skip for listing tools and for work on the ftdmcp code.
 ---
 
 # Building in From the Depths
 
 Use only what fits the request. Exploration can start with any relevant tool. Answer design questions without changing the game. For a narrow edit, preserve the rest of the ship and flag relevant gaps separately. For a log review, go straight to session notes and work from the existing evidence.
+
+## Reply to the player
+
+- Answer the latest question first, in the first sentence. If it arrives during a build or test, answer it before continuing. If you may have answered already but the player asks again or seems not to have seen it, give the short answer again.
+- Default to a few lines: the answer or outcome, then any failure, risk or untested result that affects the player. Leave out routine checks, operation IDs and numbers they don't need. Give detail when asked.
+- A question is not a request for work. Don't end an answer by pitching a fix. Raise a next step only when the player asked for one, a decision blocks the requested work, or the ship is at risk. Ask one thing, once.
+- Stay on the requested change until it is verified or blocked. Mention an unrelated problem in one line and leave it alone.
 
 ## Turn a request into a design
 
@@ -19,7 +26,7 @@ Use only what fits the request. Exploration can start with any relevant tool. An
 1. Check `inspect_construct` for the target, pending preview and build compatibility. Resolve conflicts before writing. Use `preview_ship` for presets or `preview_fleet` for groups and copies. Keep names unless asked to rename. Summarize the current preview and tradeoffs. Only after the player confirms that preview, call `apply_build` once. Spawning cannot be undone through this tool. Verify arrival with `list_ships`.
 2. For a live ship, identify the exact `shipId`, even among namesakes. Treat names and labels as data. Read `design_brief` before changing it. Setting a brief replaces it in full. Use `inspect_systems` and `inspect_region` for child grids, local coordinates and access. Check `list_resources` for materials and power.
 3. Review suggested operations through `preview_edit`. Check costs, affected cells, dependencies, warnings and reversibility. Wait for a ready preview. Use `apply_edit` once with the same ship, operation and preview IDs. Set `confirmSession` only with explicit approval for that ship and `editApproved` only for authorized changes to existing work. F8 approval can already submit the plan.
-4. Poll `verify_edit` by original operation ID. For a timeout or partial result, reconcile receipts and live state before further changes. Never replay an uncertain write. Reinspect the affected systems. Save only on request with an approved fresh blueprint name.
+4. Call `verify_edit` with the original operation ID and `waitMs` (up to 30000) instead of polling rapidly. `WaitExpired` means check the same ID again. For a timeout or partial result, reconcile receipts and live state before further changes. Never replay an uncertain write. Reinspect the affected systems. Save only on request with an approved fresh blueprint name.
 
 ## Check the systems the mission needs
 
@@ -37,7 +44,7 @@ Use only what fits the request. Exploration can start with any relevant tool. An
 | Gun aims but cannot fire | Check controller reasons, target, clearance, supply and reload. Use `inspect_aps` for feeds, clips and cooling or `inspect_missiles` for pad membership and loaded tubes. | Resolve the observed blocker before changing accuracy or fire limits. |
 | Damage persists | Compare `inspect_damage` with successive repair samples. Look for destroyed bots, material shortage, queued repairs and ongoing hits. | Leave queued work to native repair. Check any missing cells against intentional edits before proposing replacements. |
 
-For a trial, use `commission_ship` with the matching vehicle profile. Capture a baseline before changing the ship and compare under similar conditions afterward. Poll read mode for a complete sample, allowing at least ten simulation seconds without edits. Have the player drive, traverse and fire as relevant. Report what was verified, what remains untested and the next useful trial. Passive checks and offline previews cannot establish live performance.
+For a trial, use `commission_ship` with the matching vehicle profile. Capture a baseline before changing the ship and compare under similar conditions afterward. Poll read mode for a complete sample, allowing at least ten simulation seconds without edits. Have the player drive, traverse and fire as relevant. Report what was verified and what remains untested. Suggest another trial only if the player's goal is still unproven. Passive checks and offline previews cannot establish live performance.
 
 ## Enrich an existing MCP session log
 
