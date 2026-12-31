@@ -1,4 +1,4 @@
-# FtD MCP 0.7.0 · Commission a live vessel
+# FtD MCP 0.8.0 · Commission a live vessel
 
 Use `list_ships` to select the unique live `shipId`. Two ships can have the same name. Run `list_resources` and `commission_ship` before installing a system. They show what the vessel can supply and which controls, links or systems need attention. All 17 new tools below use MCP. F8 continues to handle the existing voice commands and approval flow.
 

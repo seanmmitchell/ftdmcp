@@ -47,7 +47,7 @@ public sealed partial class BuilderTools
         token.ThrowIfCancellationRequested();
         if (result.Ok && result.Protocol!=LiveEdits.Protocol)
         {
-            var rejected=Reply.Fail("Use the 0.7 MCP and game mod together. Compare versions with startup_check.");
+            var rejected=Reply.Fail("Use the 0.8 MCP and game mod together. Compare versions with startup_check.");
             if (r.Action=="edit_status")
             {
                 // Discard the incompatible payload but keep the evidence for the compatibility report.

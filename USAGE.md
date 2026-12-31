@@ -1,6 +1,6 @@
 # Designer and voice guide
 
-Build independent ships with F8, a terminal or an MCP client. This Windows x64 package includes the C# companion and the matching From the Depths 4.4.5 mod. Live tools use protocol 7. Install the matching companion and mod together. The 0.7.0 candidate needs solo and multiplayer Designer trials on disposable copies.
+Build independent ships with F8, a terminal or an MCP client. This Windows x64 package includes the C# companion and the matching From the Depths 4.4.5 mod. Live tools use protocol 7. Install the matching companion and mod together. The 0.8.0 candidate needs solo and multiplayer Designer trials on disposable copies.
 
 Start with the [engineering guide](ENGINEERING.md) to set a ship's requirements, check controls and power, review damage or run a sea trial. See [vehicle profiles](VEHICLES.md), [hull inspection and shaping](GEOMETRY.md) and [assembly editing](ASSEMBLIES.md) for worked examples. The [native editing guide](LIVE-EDITING.md) covers applying, verifying and undoing edits, combat systems and named blueprint saves.
 

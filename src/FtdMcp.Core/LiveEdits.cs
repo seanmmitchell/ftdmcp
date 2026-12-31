@@ -255,7 +255,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
                 !(r.Action is "verify_edit" or "inspect_selection" || r.Action=="undo_edit" && r.PreviewOnly)))
                 return Reply.Fail("Use viewRevision only for exception pages of a retained result or undo estimate.");
             if (!ResultView.Supported(r.Detail)) return Reply.Fail("Use auto, summary, full or exceptions.");
-            if (r.Protocol != Protocol) return Reply.Fail("This edit requires the 0.7 MCP and mod together.");
+            if (r.Protocol != Protocol) return Reply.Fail("This edit requires the 0.8 MCP and mod together.");
             if (r.AdaptivePlan!=null && (r.Action!="preview_edit" || r.RequestHost || r.Requester!=null))
                 return Reply.Fail("Adaptive rules require a local reviewed preview.");
             if ((r.Remove!=null || r.Replace!=null) && (r.Action!="preview_edit" || r.Operations!=null ||

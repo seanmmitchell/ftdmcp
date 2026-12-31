@@ -6,8 +6,8 @@ namespace FtdMcp.Core;
 // Each process reads the same optional file once. The simulation reports its effective options.
 public sealed class LiveOptions
 {
-    public const string Version="0.7.0";
-    public const string BuildId="0.7.0-rc5";
+    public const string Version="0.8.0";
+    public const string BuildId="0.8.0-rc1";
     public static readonly LiveOptions Current=Load(Path.Combine(Path.GetDirectoryName(Wire.Endpoint)!,"ftdmcp.json"));
     public int FrameBudgetMs { get; set; }=2;
     public int VerificationTimeoutMs { get; set; }=15000;

@@ -166,7 +166,7 @@ public sealed class EditSession(IDesigner game)
                 return Reply.Fail("Live request expired. Verify the operation ID before retrying.");
             if (game is not ILiveDesigner live) return Reply.Fail("Live editing is unavailable.");
             request.Requester=null;
-            if (request.Protocol!=LiveEdits.Protocol) return Reply.Fail("Use matching 0.7 MCP and mod versions. Expected protocol "+LiveEdits.Protocol+".");
+            if (request.Protocol!=LiveEdits.Protocol) return Reply.Fail("Use matching 0.8 MCP and mod versions. Expected protocol "+LiveEdits.Protocol+".");
             var routed=live.Route(request) ?? live.Live.Execute(request);
             routed.Protocol=LiveEdits.Protocol;
             return routed;
