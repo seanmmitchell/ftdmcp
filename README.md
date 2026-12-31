@@ -70,7 +70,7 @@ For a local HTTP client, run `.\ftdmcp.exe mcp --http` and connect to `http://12
 
 Try “Build me a sub for coastal patrol” or “Check this destroyer's steering and repairs, then put the main guns and missiles on separate inputs.” The [builder skill](.agents/skills/ftd-builder/SKILL.md) helps the assistant compare presets, explain tradeoffs and plan edits. It works through chat. F8 still uses [fixed phrases](USAGE.md).
 
-Explore the tools directly. The companion sends no guide at startup and all tools work independently of it. Clients with MCP resource support can discover the guide via `resources/list` and read `ftdmcp://guides/ftd-builder` via `resources/read` over stdio or HTTP. This resource is separate from the in-game `list_resources` tool.
+Explore the tools directly. The companion sends no guide at startup and all tools work independently of it. Any client can call `builder_guide` to read the guide, including in sessions outside this folder. Clients with MCP resource support can also discover the guide via `resources/list` and read `ftdmcp://guides/ftd-builder` via `resources/read` over stdio or HTTP. This resource is separate from the in-game `list_resources` tool.
 
 - [Codex](https://learn.chatgpt.com/docs/build-skills) can discover `.agents/skills/ftd-builder` in this project.
 - [Claude Code](https://code.claude.com/docs/en/skills) can discover it here through `.claude/skills/ftd-builder`, which points to the same guide. Use `/ftd-builder` to load it yourself. For another project, copy the `.agents` version into that project's `.claude/skills/` and refresh it when updating.

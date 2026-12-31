@@ -6,7 +6,7 @@
 
 ## 0.7.0 RC5
 
-- [x] Check 51 tools over stdio and HTTP, including `startup_check` and the three selection tools. Compare a frozen selection against explicit cells through preview using the 480-beam fixture.
+- [x] Check 52 tools over stdio and HTTP, including `builder_guide`, `startup_check` and the three selection tools. Compare a frozen selection against explicit cells through preview using the 480-beam fixture.
 - [ ] Measure live selection capture, refinement, overlay, dispatch and readback costs on a disposable ship. Include guest and host approval checks.
 
 ## 0.7.0 RC4
