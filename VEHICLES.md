@@ -1,4 +1,4 @@
-# Vehicle controls and power in 0.7.0
+# Vehicle controls and power in 0.8.0
 
 `configure_vehicle` and `fit_propulsion` are read-only planners for one live vehicle. Inspect `Warnings`, `Issues` and `Suggested` before sending the operations to `preview_edit`. Apply a reviewed preview under the usual ship approval. Use `verify_edit` for pending receipts and inspect the actual systems after the game has rebuilt their connections. Presets retain their original definitions.
 

@@ -1,6 +1,6 @@
-# FtD MCP 0.7.0 client and reliability guide
+# FtD MCP 0.8.0 client and reliability guide
 
-Use a matching 0.7.0 mod and companion. The local bridge and multiplayer proposal channel use protocol 7. A demo server exercises the MCP contract without controlling a vehicle.
+Use a matching 0.8.0 mod and companion. The local bridge and multiplayer proposal channel use protocol 7. A demo server exercises the MCP contract without controlling a vehicle.
 
 ## Choose the right starting tool
 
@@ -46,7 +46,7 @@ Check `startup_check.companionFeatures` for `regionMaps` and confirm matching bu
 
 ## Reuse a selection
 
-Use the RC5 companion and mod together. Check `startup_check.companionFeatures` for `reusableSelections` and `resultDetail`. Confirm `matched=true` and `status="ready"` before a live preview. The live Designer supplies the selections. The demo supports discovery and simulated receipts.
+Use the RC1 companion and mod together. Check `startup_check.companionFeatures` for `reusableSelections` and `resultDetail`. Confirm `matched=true` and `status="ready"` before a live preview. The live Designer supplies the selections. The demo supports discovery and simulated receipts.
 
 1. Call `inspect_region` with `{"shipId":"ship","min":[0,0,0],"max":[95,19,0],"query":"metal beam"}`. Large results include `Selection.SelectionId` in text and `selectionId` in structured output. Add `"detail":"summary"` to get an ID even for a small or empty result.
 2. Use `refine_selection` with the original ID and the following filter. Each box excludes every beam it touches, even when the anchor lies outside.
