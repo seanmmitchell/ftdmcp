@@ -36,7 +36,7 @@ Use a fresh folder for each upgrade. Windows keeps an active companion executabl
 
 Stdio and loopback HTTP use one tool schema and one result filter. Tool discovery describes input fields, including coordinates, units, accepted choices and the purpose of approval flags. The inspection tools that also control trial state are marked as mixed operations. Use the read mode to leave a trial alone.
 
-The first text block retains the original JSON response. For replies with `Ok`, the result also contains a `structuredContent` object with compact status fields and the same original response under `reply`. Clients that show only structured output can read ship rows, `Data`, `Suggested` and receipts there. Rejected requests set MCP `isError` and include guidance. Check the receipt status separately. A pending or partial batch can be a successful MCP request. A timeout or unknown outcome is never permission to replay a write.
+The first text block retains the original JSON response unless it exceeds the [size limit](#when-a-reply-is-too-large). For replies with `Ok`, the result also contains a `structuredContent` object with compact status fields and the same original response under `reply`. Clients that show only structured output can read ship rows, `Data`, `Suggested` and receipts there. Rejected requests set MCP `isError` and include guidance. Check the receipt status separately. A pending or partial batch can be a successful MCP request. A timeout or unknown outcome is never permission to replay a write.
 
 `inspect_construct` and `edit_status` include the same compatibility fields under `structuredContent.compatibility` alongside companion features. Use `startup_check` when sharing diagnostics. It omits player paths, session data and live ship details.
 
@@ -70,6 +70,27 @@ Use the RC1 companion and mod together. Check `startup_check.companionFeatures` 
 IDs belong to the current Designer builder and live ship. Clients reconnecting to the same session share them. A builder change, session reset or reload invalidates them. Each expires five minutes after creation. The store holds up to 24 sets or 196,608 footprint cells, evicting older sets first. Each set is limited to 8,192 members and 65,536 footprint cells. A larger result gets no partial ID. Narrow the search or page the original tool with `detail="full"`. The existing native edit limit of 8,192 occupied cells still applies.
 
 New matches never join an existing set. A changed or replaced member blocks preview. Reinspect exceptions, explicitly refine or search again. Use `release_selection` with the ship and selection IDs to free a set early. Derived sets and reviewed previews keep their own lifetimes. Preview retries reuse the frozen plan. Dispatch still checks each target.
+
+## When a reply is too large
+
+Clients cut long tool results at an arbitrary character, often inside an object. The companion therefore keeps each copy of a reply under `ResponseKiB` (default 32, range 8–512) by leaving out complete rows or complete lists. It never shortens a value or a row to fit. A trimmed reply ends with `Truncation`, repeated as the last field of `structuredContent`:
+
+```json
+"Truncation": {
+  "Error": "Response limit reached. Every object shown is complete.",
+  "LimitBytes": 32768,
+  "Omitted": [ { "Path": "Suggested", "Returned": 0, "Total": 300, "SelectionId": "plan_A" } ],
+  "NextAction": "Pass the plan's SelectionId to preview_edit as selectionId, or page it with inspect_selection."
+}
+```
+
+- **Paged rows.** The reply keeps the first rows and moves `NextOffset` to the first omitted row. Follow `NextAction`. Lists that share an offset, such as the sections of `inspect_systems`, keep the same number of rows.
+- **Other lists.** A list that cannot be paged, such as `Suggested`, is removed completely and saved. A missing field named in `Omitted` does not mean there was nothing to report. Page it with `inspect_selection` using the ship and the `SelectionId`.
+- **Plans.** Call `preview_edit` with `{"shipId":"ship","selectionId":"plan_A"}` to preview every saved step in order. The usual review, permission and target checks apply. A plan cannot be refined or used as a block selection because its steps can depend on each other.
+- **Outcome.** `Ok` and `isError` keep their original meaning. `safeToReplay`, warnings and uncertain counts describe the complete reply, including omitted rows. Never resubmit an edit because its reply was trimmed.
+- **Oversize.** If one object exceeds the limit alone, it is sent whole and `Truncation.Oversize` says so.
+
+Saved lists stay in the companion process for five minutes. It holds up to 24 lists or 8 MiB and evicts the oldest first. They do not survive a companion restart. Use `release_selection` to free one early. `list_schematics` and `startup_check` are short and are not limited.
 
 ## Choose response detail
 

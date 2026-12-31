@@ -14,7 +14,7 @@ public sealed partial class BuilderTools
     public CallToolResult InspectGeometry(string shipId,string view="plan",int[]? min=null,int[]? max=null,string? grid=null,
         bool image=false,int centerX=0,int offset=0,EditOp[]? operations=null,string? selectionId=null)
     {
-        var response=LiveReply(new Request { Action="inspect_geometry", ShipId=shipId, Grid=grid, Min=min, Max=max,
+        var response=SavedResults.Owns(selectionId)?SavedResults.Unsupported():LiveReply(new Request { Action="inspect_geometry", ShipId=shipId, Grid=grid, Min=min, Max=max,
             SelectionId=selectionId,GeometryImage=image, Plan=view, CenterX=centerX, Offset=offset,Operations=operations });
         var content=new List<ContentBlock>();
         var text=Output(response,data=>

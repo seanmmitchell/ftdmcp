@@ -115,7 +115,7 @@ internal sealed partial class VesselInspector
         return new
         {
             Guid = i.ComponentId.Guid, Name = i.ComponentId.Name, Inventory = Title(i),
-            Description = i.Description?.ScrapableEnglish is string text && text.Length > 480 ? text.Substring(0,480) : i.Description?.ScrapableEnglish,
+            Description = i.Description?.ScrapableEnglish,
             TabOrVariant = i.InventoryTabOrVariantId?.Reference?.Name, Class = i.Code?.ClassName,
             Kind = i.ItemType.ToString(), i.DisplayOnInventory, BaseMaterials = i.Cost.Material, i.Weight,
             i.Health, i.ArmourClass, Size = Point(s.Dimensions), Negative = Point(s.SizeNeg),

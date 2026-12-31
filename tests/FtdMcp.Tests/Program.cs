@@ -64,6 +64,10 @@ Check("orthographic rendering, fairing and orientation",GeometryChecks.Verify);
 Check("native batch conflicts, safe undo, actor scope and stale previews", LiveChecks.Collaboration);
 Check("Receipt coalescing, proposal history and MCP diagnostics", ClientReliabilityChecks.Verify);
 Check("Startup preserves previews and redacts bridge details", StartupChecks.Contract);
+Check("Large replies keep every object whole, resume exactly and end with the omission", ResponseLimitChecks.Pages);
+Check("Oversized plans are omitted whole and previewed in full by saved ID", ResponseLimitChecks.Plans);
+Check("Trimming never hides uncertain work or changes the outcome", ResponseLimitChecks.Safety);
+Check("Saved lists expire, stay on one ship and evict the oldest", ResponseLimitChecks.Lifetime);
 Check("Rejected single and multipart previews preserve undo history",PlanChecks.RejectedPreviewHistory);
 Check("Bounded independent placement and configuration dispatch",PlanChecks.IndependentDispatch);
 Check("Occupancy masks and geometric contact against exhaustive search",SelectionChecks.VolumeSearch);
@@ -524,6 +528,11 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         }
         Require(Rpc("tools/call",new { name="verify_edit",arguments=new {operationId="old",summary=false,detail="full"} })
             .GetProperty("isError").GetBoolean(),"conflicting detail controls");
+        Require(tools.Single(t=>t.GetProperty("name").GetString()=="preview_edit").GetProperty("inputSchema")
+            .GetProperty("properties").TryGetProperty("selectionId",out _),"saved plan input missing");
+        var gone=Rpc("tools/call",new { name="preview_edit",arguments=new {shipId="s",selectionId="plan_gone"} });
+        Require(gone.GetProperty("isError").GetBoolean() && gone.GetProperty("content")[0].GetProperty("text").GetString()!
+            .Contains("Saved list unavailable"),"missing plan was not reported");
         var badFilter=Rpc("tools/call",new { name="refine_selection",arguments=new {shipId="s",selectionId="sel",
             filter=new { exclud=new[] { "wrong" } }}});
         Require(badFilter.GetProperty("isError").GetBoolean() &&

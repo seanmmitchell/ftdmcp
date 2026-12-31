@@ -15,15 +15,16 @@ public sealed class LiveOptions
     public int HistoryLimit { get; set; }=96;
     public int MaxGroup { get; set; }=32;
     public int PlanMemoryMiB { get; set; }=96;
+    public int ResponseKiB { get; set; }=32;
     public bool AdaptiveBudget { get; set; }=true;
     public bool CompactProgress { get; set; }
     public string? Warning { get; set; }
 
     public sealed class Input
     {
-        public int? FrameBudgetMs, VerificationTimeoutMs, PageSize, HistoryLimit, MaxGroup, PlanMemoryMiB;
+        public int? FrameBudgetMs, VerificationTimeoutMs, PageSize, HistoryLimit, MaxGroup, PlanMemoryMiB, ResponseKiB;
         public bool? AdaptiveBudget, CompactProgress;
-        public Input() { FrameBudgetMs=VerificationTimeoutMs=PageSize=HistoryLimit=MaxGroup=PlanMemoryMiB=null; AdaptiveBudget=CompactProgress=null; }
+        public Input() { FrameBudgetMs=VerificationTimeoutMs=PageSize=HistoryLimit=MaxGroup=PlanMemoryMiB=ResponseKiB=null; AdaptiveBudget=CompactProgress=null; }
     }
     public static LiveOptions Load(string path)
     {
@@ -47,6 +48,7 @@ public sealed class LiveOptions
                 HistoryLimit=Value(i.HistoryLimit,96,4,1024,nameof(HistoryLimit)),
                 MaxGroup=Value(i.MaxGroup,32,1,128,nameof(MaxGroup)),
                 PlanMemoryMiB=Value(i.PlanMemoryMiB,96,8,512,nameof(PlanMemoryMiB)),
+                ResponseKiB=Value(i.ResponseKiB,32,8,512,nameof(ResponseKiB)),
                 AdaptiveBudget=i.AdaptiveBudget??true, CompactProgress=i.CompactProgress??false };
         }
         catch (Exception e) { return new LiveOptions { Warning="Defaults active. "+e.Message }; }

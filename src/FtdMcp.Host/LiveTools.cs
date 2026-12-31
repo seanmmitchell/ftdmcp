@@ -129,10 +129,23 @@ public sealed partial class BuilderTools
     public string EditStatus(string? shipId=null,long since=0) =>
         Live(new Request { Action="edit_status", ShipId=shipId, Since=since });
 
-    [McpServerTool(Name="preview_edit"), Description("Preview related edits as one plan. Local operations automatically split for transport. For manual staging pass operationId, zero-based part and total parts, up to 256 steps each. Use remove.selectionId or replace.selectionId from inspect_selection, or use remove for cells or an inclusive min/max box filtered by block name or GUID. Use allBlocks=true only to clear an entire box. Guests use up to 16 explicit operations with requestHost. Review targets, cost, locks and adaptivePlan limits. Keep Receipt.OperationId and PreviewId and apply once.")]
+    [McpServerTool(Name="preview_edit"), Description("Preview related edits as one plan. Local operations automatically split for transport. For manual staging pass operationId, zero-based part and total parts, up to 256 steps each. Pass selectionId alone to preview a complete saved plan named in Truncation. Use remove.selectionId or replace.selectionId from inspect_selection, or use remove for cells or an inclusive min/max box filtered by block name or GUID. Use allBlocks=true only to clear an entire box. Guests use up to 16 explicit operations with requestHost. Review targets, cost, locks and adaptivePlan limits. Keep Receipt.OperationId and PreviewId and apply once.")]
     public string PreviewEdit(string shipId,EditOp[]? operations=null,string? operationId=null,double? budget=null,ShipRequirements? requirements=null,bool requestHost=false,RemovalSelection? remove=null,AdaptivePlan? adaptivePlan=null,int? part=null,int? parts=null,
-        [Description("Replace an exact set in one request. Use cells or min/max with block (source name or GUID) and withBlock (destination). Preserves rotation, color and footprint.")] ReplacementSelection? replace=null,string? detail=null)
+        [Description("Replace an exact set in one request. Use cells or min/max with block (source name or GUID) and withBlock (destination). Preserves rotation, color and footprint.")] ReplacementSelection? replace=null,string? detail=null,
+        [Description("Saved plan ID from a reply's Truncation, instead of operations. Previews every saved step in order.")] string? selectionId=null)
     {
+        if (SavedResults.Owns(remove?.SelectionId) || SavedResults.Owns(replace?.SelectionId))
+            return Output(SavedResults.Unsupported());
+        if (selectionId!=null)
+        {
+            if (operations!=null || remove!=null || replace!=null || requestHost || part!=null || parts!=null)
+                return Output(Reply.Fail("Use selectionId alone for a saved plan. Guest proposals and manual parts require explicit operations."));
+            if (!SavedResults.Owns(selectionId))
+                return Output(Reply.Fail("Use selectionId for a saved plan. For selected blocks use remove.selectionId or replace.selectionId."));
+            if (SavedResults.Current.Find(shipId,selectionId) is not { } saved) return Output(SavedResults.Missing());
+            if (!saved.IsPlan) return Output(Reply.Fail("This ID holds report rows. Only a saved plan can be previewed."));
+            operations=saved.Rows.Select(row=>row.Deserialize<EditOp>()!).ToArray();
+        }
         if ((operations==null?0:1)+(remove==null?0:1)+(replace==null?0:1)!=1 ||
             requestHost && (remove!=null || replace!=null || adaptivePlan!=null || part!=null || parts!=null))
             return Output(Reply.Fail("Choose operations or remove or replace. Guest proposals require explicit operations."));
