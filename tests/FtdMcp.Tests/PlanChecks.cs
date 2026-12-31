@@ -2,11 +2,15 @@ using FtdMcp.Core;
 using FtdMcp.Host;
 using System.Text.Json;
 
-internal static class PlanChecks
+internal static partial class PlanChecks
 {
     private static void Must(bool value,string reason) { if (!value) throw new Exception(reason); }
-    private sealed class TestPort : ILivePort, ILiveGroupPort, IGroupUndoPort, IIdentityPort, IRecoveryPort, IRemovalPlanner, IAdaptivePort, IEngineeringReview
+    private sealed class TestPort : ILivePort, IIndependentEditPort, ILiveGroupPort, IGroupUndoPort, IIdentityPort, IRecoveryPort, IRemovalPlanner, IAdaptivePort, IEngineeringReview
     {
+        public bool Independent,Wide;
+        public int Interrupt=-1;
+        public double? Supply;
+        public bool CanBatch(EditOp op,EditStep check)=>Independent;
         public int Reviews;
         public void Review(string ship,EditOp[] operations,Reply reply)
         {
@@ -62,13 +66,15 @@ internal static class PlanChecks
                 Thread.Sleep(3);
                 return new(){Status="waiting_materials",Reversible=true,Cost=1};
             }
-            return new() { Reversible=true,Status=op.Cell[2]==Changed || op.ExpectedBlock!=null &&
+            return new() { AvailableMaterials=Supply,Cells=!Independent?[]:Wide?[op.Cell,[0,0,op.Cell[2]+1]]:[op.Cell],
+                Reversible=true,Status=op.Cell[2]==Changed || op.ExpectedBlock!=null &&
                 op.ExpectedBlock!=FreezeBlock(ship,op)?"invalid":"ready",Cost=1 };
         }
         public EditStep Submit(string ship,EditOp op,string key)
         {
             Sent++;
             Applied.Add(op.Cell[2]);
+            if (op.Cell[2]==Interrupt) return new() { Status="unknown" };
             return new() {Status="pending",Reversible=true};
         }
         public EditStep Verify(string ship,EditOp op,string key)=>new() {

@@ -6,6 +6,9 @@ The portable ZIP includes a self-contained companion and a mod compiler. Extract
 
 ## Changes in RC5
 
+- Independent structural placements and reversible local settings such as names, weapon limits and PID gains can share one scheduler dispatch. Each still has a separate native command or setting change, verification and undo record. Overlapping footprints, dependencies, guest proposals, pumps, automatic drive setup and changes to shared systems use the serial path.
+- Compare identical 96-step plans on fresh disposable copies with `MaxGroup` set to 1 and then 8. Restart after each settings change. Use `Measure-BulkEdit.ps1` with the same operations file for both runs. Test supported structural placements and name changes separately. Compare `Timing.Dispatches`, `Timing.LargestDispatch`, `Timing.FrameP95Ms`, `VerifiedRootsPerSecond` and final cells and settings. Check cancellation, one changed target and selective undo before relying on grouped behavior.
+
 - Use `inspect_selection`, `refine_selection` and `release_selection` with selections from region or damage reads. Preview removals and replacements by ID and check the highlighted footprints in `inspect_geometry`.
 - Large results now default to summaries. Clients that enumerate rows should request `detail="full"` explicitly. See the [migration guide](CLIENT-RELIABILITY.md#reuse-a-selection).
 - Before release, verify expiry, edits between preview and dispatch, review prompts, guest proposals and frame time in a disposable Designer session.

@@ -53,6 +53,12 @@ public sealed class LiveOptions
     }
 }
 
+// Opt in only when separate native commands can safely share a verification frame.
+public interface IIndependentEditPort
+{
+    bool CanBatch(EditOp op,EditStep check);
+}
+
 public interface ILiveGroupPort
 {
     bool TrySubmitGroup(string ship,EditOp[] ops,string[] keys,out EditStep[] results,int? maxPumps);
