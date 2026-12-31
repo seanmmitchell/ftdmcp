@@ -5,6 +5,7 @@
   "HistoryLimit": 96,
   "MaxGroup": 32,
   "PlanMemoryMiB": 96,
+  "ResponseKiB": 32,
   "AdaptiveBudget": true,
   "CompactProgress": false
 }

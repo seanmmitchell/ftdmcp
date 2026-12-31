@@ -10,6 +10,8 @@ The portable ZIP includes a self-contained companion and a mod compiler. Extract
 
 - Use [inspect_region maps](GEOMETRY.md#find-space-with-a-saved-map) to search for empty boxes and compare snapshots across reconnects. The original detailed and selection reads remain available.
 
+- Large replies keep every object whole. The companion leaves out complete rows or lists and ends with `Truncation`, which explains how to continue. An omitted plan returns an ID for `preview_edit`. See [when a reply is too large](CLIENT-RELIABILITY.md#when-a-reply-is-too-large).
+
 - Independent structural placements and reversible local settings such as names, weapon limits and PID gains can share one scheduler dispatch. Each still has a separate native command or setting change, verification and undo record. Overlapping footprints, dependencies, guest proposals, pumps, automatic drive setup and changes to shared systems use the serial path.
 - Compare identical 96-step plans on fresh disposable copies with `MaxGroup` set to 1 and then 8. Restart after each settings change. Use `Measure-BulkEdit.ps1` with the same operations file for both runs. Test supported structural placements and name changes separately. Compare `Timing.Dispatches`, `Timing.LargestDispatch`, `Timing.FrameP95Ms`, `VerifiedRootsPerSecond` and final cells and settings. Check cancellation, one changed target and selective undo before relying on grouped behavior.
 
@@ -88,7 +90,7 @@ Use matched fresh copies, game speed, scene and load. Compare 16, 80, 150 and 25
 
 ## Optional settings
 
-Copy [ftdmcp.example.json](ftdmcp.example.json) to `%LOCALAPPDATA%\FtdMcp\ftdmcp.json` to override defaults. Both processes read settings at startup. Inspect effective options and warnings in `edit_status`. Frame and group budgets are targets. A native command can take longer than the budget. Set `MaxGroup` to 1 to compare serial dispatch.
+Copy [ftdmcp.example.json](ftdmcp.example.json) to `%LOCALAPPDATA%\FtdMcp\ftdmcp.json` to override defaults. Both processes read settings at startup. Inspect effective options and warnings in `edit_status`. Frame and group budgets are targets. A native command can take longer than the budget. Set `MaxGroup` to 1 to compare serial dispatch. `ResponseKiB` (8–512, default 32) limits each copy of an MCP reply. Lower it if your client still cuts results.
 
 ## Evidence and open checks
 

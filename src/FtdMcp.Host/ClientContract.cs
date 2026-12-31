@@ -7,7 +7,8 @@ using ModelContextProtocol.Protocol;
 namespace FtdMcp.Host;
 
 // The same boundary serves stdio and HTTP. Keep text content compatible with
-// existing callers and serve a short structured summary without duplicating large meshes or receipts.
+// existing callers and serve a structured summary beside the same reply. Both copies stay whole
+// and under the configured size. See ResponseLimit.
 public static class ClientContract
 {
     public static IMcpServerBuilder WithBuilderContract(this IMcpServerBuilder server) =>
@@ -45,7 +46,7 @@ public static class ClientContract
                             Text=JsonSerializer.Serialize(Reply.Fail("Unsupported "+field+". Check field names and types in tools/list.")) }] });
                     }
                 }
-                return Report(call?.Name??"",await next(context,ct));
+                return Report(call?.Name??"",await next(context,ct),call?.Arguments);
             });
         });
 
@@ -136,6 +137,7 @@ public static class ClientContract
     {
         "waitMs"=>"Wait up to 30000 ms for a reviewable preview, completion or a blocker. Zero reads immediately.",
         "detail"=>"Auto summarizes large results. Request summary, full or exceptions. Use inspect_selection or verify_edit with the returned ID for omitted rows.",
+        "selectionId" when tool=="inspect_selection"=>"Frozen selection on this ship, or a saved plan or list named in Truncation.",
         "selectionId" or "otherSelectionId"=>"Frozen selection on this ship and in this session. Use inspect_selection before editing.",
         "sample"=>"Deterministic first 1 to 16 members. Omit for paging.",
         "viewRevision"=>"Repeat Display.ViewRevision on later exception pages. Restart at offset 0 if changed.",
@@ -267,7 +269,8 @@ public static class ClientContract
         _=>string.Concat(key.Select(c=>char.IsUpper(c)?" "+char.ToLowerInvariant(c):c.ToString())).Trim()+"."
     };
 
-    public static CallToolResult Report(string tool,CallToolResult result)
+    public static CallToolResult Report(string tool,CallToolResult result,IDictionary<string,JsonElement>? arguments=null,
+        int? limitBytes=null,SavedResults? store=null)
     {
         if (result.Content.FirstOrDefault() is not TextContentBlock text) return result;
         if (!text.Text.TrimStart().StartsWith('{')) return result;
@@ -376,6 +379,30 @@ public static class ClientContract
                 summary["nextAction"]=diagnostics["guidance"]!.GetValue<string>();
             summary["compatibility"]=diagnostics;
         }
+        // Some clients show the model only structured content. Without the original
+        // reply they lose ship rows, component readings, suggestions and receipts.
+        var reply=JsonNode.Parse(text.Text)!.AsObject();
+        int limit=limitBytes??LiveOptions.Current.ResponseKiB*1024;
+        // The status, warnings and replay guidance above describe the complete reply. Trim only
+        // afterwards so that an omitted row cannot hide uncertain work.
+        int start=receipt.ValueKind==JsonValueKind.Object && receipt.TryGetProperty("Offset",out var first)?first.GetInt32():
+            arguments!=null && arguments.TryGetValue("offset",out var at) && at.ValueKind==JsonValueKind.Number && at.TryGetInt32(out int n0)?n0:0;
+        string? scope=arguments!=null && arguments.TryGetValue("shipId",out var owner) && owner.ValueKind==JsonValueKind.String?
+            owner.GetString():null;
+        var trimmed=ResponseLimit.Fit(tool,reply,limit,ResponseLimit.Size(summary)+64,start,scope,store??SavedResults.Current);
+        if (trimmed!=null)
+        {
+            result.Content[0]=new TextContentBlock { Text=trimmed.ToJsonString() };
+            if (trimmed["NextOffset"] is { } next) summary["nextOffset"]=next.DeepClone();
+            if (trimmed["Display"] is JsonObject shown)
+                foreach (var key in new[]{"Returned","DetailsOmitted"})
+                    if (shown[key] is { } value) summary[JsonNamingPolicy.CamelCase.ConvertName(key)]=value.DeepClone();
+            if (reply["Selection"]==null && trimmed["Selection"] is JsonObject saved)
+                summary["selectionId"]=saved["SelectionId"]!.DeepClone();
+        }
+        summary["reply"]=trimmed??reply;
+        // Repeat the notice last. Some clients show only the end of a long result.
+        if (trimmed?["Truncation"] is { } notice) summary["truncation"]=notice.DeepClone();
         result.StructuredContent=JsonSerializer.SerializeToElement(summary);
         return result;
     }
