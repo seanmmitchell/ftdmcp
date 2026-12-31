@@ -63,7 +63,7 @@ public sealed class LocalClient(string? file = null) : IBuilder
             if (session.Length != 2 || !int.TryParse(session[0], out int port) || port is < 1 or > 65535 || session[1].Length != 44)
                 throw new InvalidDataException("Bad session file.");
             var key = Convert.FromBase64String(session[1]);
-            using var client = new TcpClient { ReceiveTimeout = 32000, SendTimeout = 1500 };
+            using var client = new TcpClient { ReceiveTimeout = request.Action == "startup" ? 2500 : 32000, SendTimeout = 1500 };
             client.Connect(IPAddress.Loopback, port);
             using var stream = client.GetStream();
             stream.Write(key, 0, key.Length);

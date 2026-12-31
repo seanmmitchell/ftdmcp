@@ -70,7 +70,8 @@ public static class ModPack
             throw new InvalidOperationException("No plugin entry point in source bundle.");
         using var buffer = new MemoryStream();
         var fleet = new ResourceDescription("fleet.json", () => typeof(ModPack).Assembly.GetManifestResourceStream("fleet.json")!, true);
-        var result = compilation.Emit(buffer, manifestResources: [fleet]);
+        var revision = new ResourceDescription("FtdMcp.build", () => typeof(ModPack).Assembly.GetManifestResourceStream("FtdMcp.build")!, true);
+        var result = compilation.Emit(buffer, manifestResources: [fleet, revision]);
         if (!result.Success)
             throw new InvalidOperationException("Game adapter compilation failed.\n" +
                 string.Join("\n", result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Take(20)));

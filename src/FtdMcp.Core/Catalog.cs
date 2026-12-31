@@ -4,15 +4,27 @@ namespace FtdMcp.Core;
 
 public static class Catalog
 {
-    private static readonly Lazy<FleetDesign[]> Data = new(() =>
+    private static readonly Lazy<(FleetDesign[] Designs, string Revision)> Data = new(() =>
     {
         using var source = typeof(Catalog).Assembly.GetManifestResourceStream("fleet.json")
             ?? throw new InvalidOperationException("The starter fleet is missing.");
-        return (FleetDesign[])new DataContractJsonSerializer(typeof(FleetDesign[])).ReadObject(source)!;
+        var revision = BuildInfo.Hash(source);
+        source.Position = 0;
+        var designs = (FleetDesign[]?)new DataContractJsonSerializer(typeof(FleetDesign[])).ReadObject(source);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        if (designs == null || designs.Length == 0) throw new InvalidDataException("Empty starter fleet.");
+        foreach (var d in designs)
+        {
+            if (d == null || string.IsNullOrWhiteSpace(d.Id) || !ids.Add(d.Id))
+                throw new InvalidDataException("Invalid or duplicate preset ID.");
+            FleetBuilder.Validate(d);
+        }
+        return (designs, revision);
     });
+    internal static (int Count, string Revision) Metadata => (Data.Value.Designs.Length, Data.Value.Revision);
     // Never expose a reference to a baseline, including its profile and individual mounting pads.
-    public static IReadOnlyList<FleetDesign> Designs => Data.Value.Select(d => d.Copy()).ToArray();
-    public static FleetDesign Find(string id) => Data.Value.FirstOrDefault(d => d.Id == id)?.Copy()
+    public static IReadOnlyList<FleetDesign> Designs => Data.Value.Designs.Select(d => d.Copy()).ToArray();
+    public static FleetDesign Find(string id) => Data.Value.Designs.FirstOrDefault(d => d.Id == id)?.Copy()
         ?? throw new ArgumentException("Unknown preset. Use list_schematics for design IDs, or list_blueprints and preview_fleet with a fileId for a saved vehicle.");
 }
 

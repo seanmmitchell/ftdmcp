@@ -96,6 +96,7 @@ public sealed class Deck
 
 public interface IDesigner
 {
+    bool DesignerAvailable { get; }
     Reply Fleet(Request request);
     ShipDraft Import(ShipOrder order);
     // Changes when the active construct, local player, marker or orientation changes.
@@ -111,6 +112,7 @@ public interface IDesigner
 
 public sealed class EditSession(IDesigner game)
 {
+    private readonly Lazy<BuildInfo> build = new(() => BuildInfo.Read(game.GetType().Assembly));
     private Deck? pending;
     private string? target;
     private readonly Dictionary<string, Reply> results = new();
@@ -141,6 +143,11 @@ public sealed class EditSession(IDesigner game)
         var result = ExecuteCore(request);
         result.ModVersion=LiveOptions.Version;
         result.ModBuild=LiveOptions.BuildId;
+        if (request.Action is "startup" or "inspect" or "edit_status")
+        {
+            result.ModInfo = build.Value;
+            result.DesignerAvailable = game.DesignerAvailable;
+        }
         return result;
     }
 
@@ -148,6 +155,10 @@ public sealed class EditSession(IDesigner game)
     {
         if (!Guid.TryParseExact(request.Id, "N", out _))
             return Reply.Fail("Invalid request ID.");
+        // Before target checks, preview refresh, edit routing and history. Even an
+        // incompatible companion needs the actual protocol and build to diagnose it.
+        if (request.Action == "startup")
+            return new Reply { Ok = true, Protocol = LiveEdits.Protocol };
         if (LiveEdits.IsLive(request.Action))
         {
             if (request.Expires!=0 && request.Expires<DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())

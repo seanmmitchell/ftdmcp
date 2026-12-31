@@ -94,13 +94,15 @@ public sealed partial class BuilderTools(IBuilder bridge)
     public string PreviewFleet(string target, ShipOrder[] ships, string? previewId = null, bool @override = false) =>
         Send(new Request { Action = "fleet", Orders = ships, Target = target, PreviewId = previewId, Override = @override });
 
-    [McpServerTool(Name = "list_schematics", ReadOnly = true), Description("List 18 read-only baselines including three submarines. New copies have a walkable wheelhouse and engine room, manual controls, fuel storage, two fuel engines, propellers, rudder and one pump. No weapons or AI. Length is hull length. See review_ship for overall length.")]
-    public string ListSchematics() => JsonSerializer.Serialize(Catalog.Designs.Select(d => new
+    [McpServerTool(Name = "list_schematics", ReadOnly = true), Description("Includes surface ships and submarines. New copies have a walkable wheelhouse and engine room, manual controls, fuel storage, two fuel engines, propellers, rudder and one pump. No weapons or AI. Length is hull length. See review_ship for overall length.")]
+    public string ListSchematics() => Startup.Local.PresetCount == null ? Output(Reply.Fail(Startup.CatalogRecovery)) :
+        JsonSerializer.Serialize(Catalog.Designs.Select(d => new
         { d.Id, d.Name, d.Style, d.Class, d.Length, d.Beam, d.Depth, d.Role, d.Notes, d.Mounts, Propellers = Propulsion.PropellerCount(d) }));
 
     [McpServerTool(Name = "review_ship", ReadOnly = true), Description("Check a proposed copy against fixedLength, fixedBeam (metres), minPadDiameter (all mounts) and maxPumps. Estimate its mass distribution. Supply dimensions for a variant. Read-only, no live telemetry. Carry the same requirements into preview_ship.")]
     public string Review(string designId, int length = 0, int beam = 0, ShipRequirements? requirements = null) =>
-        ShipChecks.Review(designId, length, beam, requirements);
+        Startup.Local.PresetCount == null ? Output(Reply.Fail(Startup.CatalogRecovery)) :
+            ShipChecks.Review(designId, length, beam, requirements);
 
     [McpServerTool(Name = "preview_ship"), Description("Preview a new copy in clear water ahead of the camera. Use target and current previewId from inspect_construct. Use a designId such as sleek-cruiser. Omit name to keep the exact preset name unless the player requests a custom name. Length and odd beam in metres, 0 uses defaults. Pass all hard requirements from review_ship. Cancel first to change requirements. Does not spawn.")]
     public string PreviewShip(string target, string designId, int length = 0, int beam = 0, string? previewId = null, ShipRequirements? requirements = null, string? name = null, bool @override = false) =>

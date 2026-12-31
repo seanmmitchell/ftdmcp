@@ -34,6 +34,7 @@ internal static class AdapterChecks
             var unity=context.LoadFromStream(fieldsImage);
             var native=context.LoadFromStream(new MemoryStream(fixture));
             var adapter=context.LoadFromStream(new MemoryStream(mod)).GetType("FtdMcp.Mod.NativeEditor",true)!;
+            StartupChecks.PackedMod(adapter.Assembly);
             CheckFleet(native,adapter.Assembly);
             CheckRemoval(native,adapter.Assembly);
             CheckDesignEdits(native,adapter.Assembly);

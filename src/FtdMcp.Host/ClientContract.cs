@@ -33,7 +33,10 @@ public static class ClientContract
             hints=new ToolAnnotations { ReadOnlyHint=false, DestructiveHint=false, OpenWorldHint=false };
         return new Tool
         {
-            Name=source.Name,Title=source.Title,Description=source.Description,
+            Name=source.Name,Title=source.Title,Description=source.Name=="list_schematics"
+                ? Startup.Local.PresetCount is int count ? $"List {count} read-only baselines. {source.Description}"
+                    : "Local preset catalog unavailable. Run startup_check for recovery."
+                : source.Description,
             Annotations=hints,Icons=source.Icons,Meta=source.Meta,
             InputSchema=JsonSerializer.SerializeToElement(schema), OutputSchema=source.OutputSchema
         };
@@ -270,28 +273,22 @@ public static class ClientContract
         }
         if (tool is "inspect_construct" or "edit_status")
         {
-            var diagnostics=new JsonObject
-            {
-                ["companionVersion"]=LiveOptions.Version, ["companionBuild"]=LiveOptions.BuildId,
-                ["expectedProtocol"]=LiveEdits.Protocol,
-                ["modVersion"]=data.TryGetProperty("ModVersion",out var v)?v.GetString():null,
-                ["modBuild"]=data.TryGetProperty("ModBuild",out var b)?b.GetString():null,
-                ["modProtocol"]=data.TryGetProperty("Protocol",out var protocol)?protocol.GetInt32():null
-            };
-            var compatible=diagnostics["modBuild"]?.ToString()==LiveOptions.BuildId &&
-                diagnostics["modVersion"]?.ToString()==LiveOptions.Version &&
-                diagnostics["modProtocol"]?.GetValue<int>()==LiveEdits.Protocol;
-            diagnostics["matched"]=compatible;
-            diagnostics["advertisedTools"]=ToolCount;
+            var diagnostics=Startup.Describe(new Reply {
+                Ok=!failed, ModVersion=data.TryGetProperty("ModVersion",out var v)?v.GetString():null,
+                ModBuild=data.TryGetProperty("ModBuild",out var b)?b.GetString():null,
+                Protocol=data.TryGetProperty("Protocol",out var protocol)?protocol.GetInt32():0,
+                ModInfo=data.TryGetProperty("ModInfo",out var info)?info.Deserialize<BuildInfo>():null,
+                DesignerAvailable=data.TryGetProperty("DesignerAvailable",out var active)?active.Deserialize<bool?>():null
+            });
             diagnostics["companionFeatures"]=new JsonArray("linkedPlans","recoveryReports","regionPaging",
                 "groupedUndo","adaptivePlan","bulkRemoval","bulkReplacement");
-            if (!compatible) diagnostics["guidance"]="Check the loaded mod and companion pair, then reconnect the MCP client to refresh discovery.";
+            diagnostics["guidance"]=diagnostics["nextAction"]!.GetValue<string>();
             summary["compatibility"]=diagnostics;
         }
         result.StructuredContent=JsonSerializer.SerializeToElement(summary);
         return result;
     }
 
-    private static readonly int ToolCount=typeof(BuilderTools).GetMethods().Count(m=>
+    internal static readonly int ToolCount=typeof(BuilderTools).GetMethods().Count(m=>
         m.IsDefined(typeof(ModelContextProtocol.Server.McpServerToolAttribute),false));
 }
