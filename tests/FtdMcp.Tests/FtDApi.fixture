@@ -1040,6 +1040,23 @@ public static class RemovalFixture
         }
         return ship;
     }
+    // Rows of text, bottom first. Each # is a one-cell block.
+    public static MainConstruct Grid(string[] rows)
+    {
+        var ship=Bridges();
+        var cells=ship.AllBasicsRestricted.Cells;
+        var item=cells[new Vector3i(0,0,0)].item;
+        cells.Clear();
+        for (int y=0;y<rows.Length;y++)
+        for (int x=0;x<rows[y].Length;x++)
+        {
+            if (rows[y][x]!='#') continue;
+            var p=new Vector3i(x,y,0);
+            cells.Add(p,new Block { ParentConstruct=ship, LocalPosition=p, item=item,
+                LocalPositions=new[]{p},LocalPositionsCount=1, IsAlive=true });
+        }
+        return ship;
+    }
     public static Block At(MainConstruct ship,int x,int y) =>
         ship.AllBasicsRestricted.Cells[new Vector3i(x,y,0)];
 

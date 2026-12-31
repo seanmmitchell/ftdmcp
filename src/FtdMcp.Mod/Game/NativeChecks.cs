@@ -296,6 +296,9 @@ internal sealed partial class NativeEditor
         return anchor;
     }
 
+    // One cluster gets the same search as a single block. The group cap bounds the time spent in one frame.
+    private const int ClusterSearchCells = 4096, GroupSearchCells = 16384;
+
     private static void CheckRemoval(AllConstruct grid, params Block[] removed)
     {
         var basics = grid.AllBasicsRestricted;
@@ -303,8 +306,39 @@ internal sealed partial class NativeEditor
         if (removed.Length == 0 || removed.Length != excluded.Count || basics.GetNumberAliveBlocks() <= removed.Length ||
             removed.Any(old => !Stable(old) || old.item.ItemType != enumItemType.block || !old.CanIRemoveBlock()))
             throw new ArgumentException("FtD cannot remove these blocks safely.");
+        // A support path through a cluster of touching blocks enters and leaves by the cluster's own neighbours.
+        // If those stay linked without any removed block, every such path has a detour and the grid stays whole.
+        // Distant clusters need no proven route to each other, so targets can be spread along a large hull.
+        int budget = GroupSearchCells;
+        foreach (var cluster in Clusters(grid, removed)) CheckCluster(grid, cluster, excluded, ref budget);
+    }
+
+    private static List<List<Block>> Clusters(AllConstruct grid, Block[] removed)
+    {
+        var basics = grid.AllBasicsRestricted;
+        var left = new HashSet<Block>(removed);
+        var result = new List<List<Block>>();
+        foreach (var root in removed)
+        {
+            if (!left.Remove(root)) continue;
+            var cluster = new List<Block> { root };
+            for (int i = 0; i < cluster.Count; i++)
+            foreach (var p in cluster[i].LocalPositions)
+            foreach (var dir in Directions)
+            {
+                var other = basics.GetBlockViaLocalPosition(p + dir);
+                if (other != null && left.Remove(other)) cluster.Add(other);
+            }
+            result.Add(cluster);
+        }
+        return result;
+    }
+
+    private static void CheckCluster(AllConstruct grid, List<Block> cluster, HashSet<Block> excluded, ref int budget)
+    {
+        var basics = grid.AllBasicsRestricted;
         var adjacent = new HashSet<Block>();
-        foreach (var old in removed)
+        foreach (var old in cluster)
         foreach (var p in old.LocalPositions)
         {
             if (!ReferenceEquals(old, basics.GetBlockViaLocalPosition(p)) ||
@@ -326,19 +360,20 @@ internal sealed partial class NativeEditor
 
         // Prove an alternative support path between all surviving neighbours without changing the grid.
         // FtD's ConstructableDamage queues actual disconnections and cannot be used for a dry run.
-        var seen = excluded;
+        var seen = new HashSet<Block>(excluded);
         var work = new Queue<Block>();
         var first = adjacent.First();
         seen.Add(first);
         work.Enqueue(first);
         adjacent.Remove(first);
-        int remaining = 4096;
+        int remaining = Math.Min(ClusterSearchCells, budget);
         while (work.Count > 0 && remaining > 0)
         {
             var block = work.Dequeue();
             foreach (var p in block.LocalPositions)
             {
                 if (--remaining < 0) break;
+                budget--;
                 foreach (var dir in Directions)
                 {
                     var other = basics.GetBlockViaLocalPosition(p + dir);

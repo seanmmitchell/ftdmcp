@@ -45,6 +45,7 @@ internal static class AdapterChecks
             CheckRemoval(native,adapter.Assembly);
             CheckDesignEdits(native,adapter.Assembly);
             CheckNativeGroups(native,adapter);
+            CheckSpreadGroups(native,adapter);
             CheckGroupSettlement(unity,native,adapter);
             ClientReliabilityChecks.Region(native,adapter.Assembly);
             SelectionChecks.Run(native,adapter.Assembly);
@@ -217,6 +218,82 @@ internal static class AdapterChecks
         if ((bool)fits.Invoke(null,[selected,0,1])! || !(bool)fits.Invoke(null,[selected,0,2])! ||
             (bool)fits.Invoke(null,[selected,1,2])!)
             throw new Exception("Two individually valid replacements exceeded the aggregate pump cap.");
+    }
+
+    private static void CheckSpreadGroups(Assembly native,Type editor)
+    {
+        var helper=native.GetType("RemovalFixture",true)!;
+        var block=native.GetType("Block",true)!;
+        var connected=editor.GetMethod("CheckRemoval",BindingFlags.Static|BindingFlags.NonPublic)!;
+        object Grid(params string[] rows)=>helper.GetMethod("Grid")!.Invoke(null,[rows])!;
+        bool Safe(object ship,params (int x,int y)[] cells)
+        {
+            var roots=Array.CreateInstance(block,cells.Length);
+            for (int i=0;i<cells.Length;i++) roots.SetValue(helper.GetMethod("At")!.Invoke(null,[ship,cells[i].x,cells[i].y]),i);
+            try { connected.Invoke(null,[ship,roots]); return true; }
+            catch (TargetInvocationException e) when (e.InnerException is ArgumentException) { return false; }
+        }
+        void Expect(bool actual,bool expected,string reason) { if (actual!=expected) throw new Exception(reason); }
+
+        // The ends are further apart than one search can reach.
+        var full=new string('#',1500);
+        var hull=Grid(full,full,full,full);
+        Expect(Safe(hull,(5,1),(1494,2)),true,"Distant removals needed a route to each other.");
+        Expect(Safe(hull,Enumerable.Range(0,32).Select(i=>(20+i*45,i%4)).ToArray()),true,"A spread group was refused.");
+
+        // One far target must not hide two blocks that hold the hull together.
+        var neck=new string('#',700)+"."+new string('#',799);
+        var thin=Grid(full,full,neck,neck);
+        Expect(Safe(thin,(700,0),(5,3)) && Safe(thin,(700,1),(1494,3)),true,"A safe side of the neck was refused.");
+        Expect(Safe(thin,(5,3),(700,0),(700,1),(1494,3)),false,"A spread group split the hull at its neck.");
+        // Separate clusters can cut the hull together: both share the section between them.
+        Expect(Safe(Grid("#####","#...#","#####"),(2,0),(2,2)),false,"Two separate cuts opened a ring.");
+
+        // Keep the search bounded for one cluster and for a whole group.
+        var side=new string('.',2098);
+        var ring=Grid(new string('#',2100),"#"+side+"#",new string('#',2100));
+        Expect(Safe(ring,(1000,0)),false,"A single cluster exceeded its search limit.");
+        var row=new string('#',6401);
+        var gaps=string.Concat(Enumerable.Repeat("#"+new string('.',399),16))+"#";
+        var ladder=Grid(row,gaps,row);
+        Expect(Safe(ladder,(200,0)) && Safe(ladder,(200,0),(3000,0)),true,"A detour within the limit was refused.");
+        Expect(Safe(ladder,Enumerable.Range(0,12).Select(i=>(200+i*400,0)).ToArray()),false,"A group exceeded its search limit.");
+
+        // Compare with a full flood fill on small irregular grids. Refusal is allowed. A split is not.
+        var random=new Random(7);
+        int accepted=0,split=0;
+        for (int trial=0;trial<1500;trial++)
+        {
+            var rows=Enumerable.Range(0,5).Select(_=>string.Concat(Enumerable.Range(0,9)
+                .Select(_=>random.Next(100)<75?'#':'.'))).ToArray();
+            var all=(from y in Enumerable.Range(0,5) from x in Enumerable.Range(0,9) where rows[y][x]=='#' select (x,y)).ToHashSet();
+            int Parts(HashSet<(int x,int y)> cells)
+            {
+                var left=cells.ToHashSet();
+                int parts=0;
+                while (left.Count>0)
+                {
+                    parts++;
+                    var work=new Stack<(int x,int y)>();
+                    var start=left.First();
+                    left.Remove(start);
+                    work.Push(start);
+                    while (work.TryPop(out var c))
+                        foreach (var n in new[]{(c.x+1,c.y),(c.x-1,c.y),(c.x,c.y+1),(c.x,c.y-1)})
+                            if (left.Remove(n)) work.Push(n);
+                }
+                return parts;
+            }
+            var targets=all.OrderBy(_=>random.Next()).Take(random.Next(1,7)).ToArray();
+            if (Parts(all)!=1 || targets.Length>=all.Count) continue;
+            bool whole=Parts(all.Except(targets).ToHashSet())==1;
+            if (!whole) split++;
+            if (!Safe(Grid(rows),targets)) continue;
+            accepted++;
+            Expect(whole,true,"Accepted a group that splits "+string.Join("/",rows)+" at "+string.Join(" ",targets));
+        }
+        if (accepted<50 || split<50) throw new Exception($"Random grids lost coverage: {accepted} accepted, {split} split.");
+        Console.WriteLine($"Spread removal groups: {accepted} accepted, none of {split} splitting groups.");
     }
 
     private static void CheckGroupSettlement(Assembly unity,Assembly native,Type editor)
