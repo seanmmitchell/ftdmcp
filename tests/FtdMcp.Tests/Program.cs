@@ -93,6 +93,7 @@ Check("Slow material checks yield and resume without starving eligible steps",Pl
 Check("one new dispatch per frame after prior native verification", LiveChecks.DispatchCadence);
 Check("spending priority, queue resumption, cancellation, dependencies and retries", LiveChecks.Recovery);
 Check("F8 approval follows the exact reviewed operation across clients", LiveChecks.Voice);
+Check("in-game banner summarizes the offer without an approval prompt",LiveChecks.Banner);
 Check("guest proposals need a separate, single-use host decision",LiveChecks.Proposal);
 
 Check("stock and resized hulls have connected shells, sealed interiors and free mounts",

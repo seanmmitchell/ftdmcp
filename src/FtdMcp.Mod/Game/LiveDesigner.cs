@@ -118,9 +118,7 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner, II
             vessels.Tick();
             if (Time.unscaledTime<updateLabel) return;
             updateLabel=Time.unscaledTime+.25f;
-            var state=new Reply();
-            live.Describe(state);
-            LiveLabel=state.Offer?.Description;
+            LiveLabel=live.OfferBanner();
         }
         catch (Exception ex)
         {
