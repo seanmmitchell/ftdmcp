@@ -43,14 +43,14 @@ public sealed class GeometryRaster
         zBuffer[i]=d;
     }
 
-    public void Cell(int x,int y,int z,int color)
+    public void Cell(int x,int y,int z,int color,bool overlay=false)
     {
         var center=Project(x,y,z);
         int x0=Math.Max(0,(int)Math.Round(center.X-scale*.5f)),x1=Math.Min(Width,(int)Math.Round(center.X+scale*.5f));
         int y0=Math.Max(0,(int)Math.Round(center.Y-scale*.5f)),y1=Math.Min(Height,(int)Math.Round(center.Y+scale*.5f));
         for(int row=y0;row<y1;row++)
         for(int col=x0;col<x1;col++)
-            Pixel(col,row,center.Z+.499f,color*16+(scale>=8 && (col==x0 || row==y0) ? 4 : 10));
+            Pixel(col,row,overlay?map.Max[depth]+.5f:center.Z+.499f,color*16+(scale>=8 && (col==x0 || row==y0) ? 4 : 10));
     }
 
     public bool Triangle(Vertex a,Vertex b,Vertex c,int color)

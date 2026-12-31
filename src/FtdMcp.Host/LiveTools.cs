@@ -40,6 +40,7 @@ public sealed partial class BuilderTools
 
     private Reply LiveReply(Request r)
     {
+        if (!ResultView.Supported(r.Detail)) return Reply.Fail("Use detail=auto, summary, full or exceptions.");
         r.Protocol = LiveEdits.Protocol;
         var elapsed=Stopwatch.StartNew();
         var result=bridge.Send(r);
@@ -66,7 +67,7 @@ public sealed partial class BuilderTools
             while (id!=null && result.Receipt?.Status==(selection?"preparing":"pending") && elapsed.ElapsedMilliseconds<230)
             {
                 Thread.Sleep(selection?50:20);
-                var latest=bridge.Send(new Request { Action="verify_edit", OperationId=id, Protocol=r.Protocol });
+                var latest=bridge.Send(new Request { Action="verify_edit", OperationId=id, Protocol=r.Protocol,Detail=r.Detail });
                 if (!latest.Ok || latest.Protocol!=r.Protocol || latest.Receipt==null ||
                     latest.Receipt.OperationId!=id || selection && latest.PreviewId!=result.PreviewId) break;
                 if (selection)
@@ -91,10 +92,10 @@ public sealed partial class BuilderTools
     public string SearchBlocks(string query="", int offset=0) =>
         Live(new Request { Action="search_blocks", Query=query, Offset=offset });
 
-    [McpServerTool(Name="inspect_region", ReadOnly=true), Description("Read local [x,y,z] cell or inclusive min/max region up to 8192 cells on a live ship. Pass a prior revision for changes. Grid is main or a child index. Use Data.PageToken with NextOffset for a stable page.")]
+    [McpServerTool(Name="inspect_region", ReadOnly=true), Description("Read local [x,y,z] cell or inclusive min/max region up to 8192 cells on a live ship. Pass a prior revision for changes. Grid is main or a child index. Large matches return a selection ID. Use inspect_selection or detail=full with Data.PageToken and NextOffset.")]
     public string InspectRegion(string shipId, int[]? min=null, int[]? max=null, int[]? cell=null,
-        string? grid=null, string? revision=null, int offset=0,string? query=null,string? pageToken=null) =>
-        Live(new Request { Action="inspect_region", ShipId=shipId, Min=min, Max=max, Cell=cell, Grid=grid, Revision=revision, Offset=offset,Query=query,PageToken=pageToken });
+        string? grid=null, string? revision=null, int offset=0,string? query=null,string? pageToken=null,string? detail=null) =>
+        Live(new Request { Action="inspect_region", ShipId=shipId, Min=min, Max=max, Cell=cell, Grid=grid, Revision=revision, Offset=offset,Query=query,PageToken=pageToken,Detail=detail??(offset>0 || pageToken!=null?"full":"auto") });
 
     [McpServerTool(Name="find_mounts", ReadOnly=true), Description("Find supported weapon pads and potential arc or clearance issues on this actual ship. Defaults to Twin 40mm Mk-H. Treat Suggested steps as candidates for preview_edit.")]
     public string FindMounts(string shipId,string? query=null,string? grid=null,int[]? cell=null,int offset=0,
@@ -115,15 +116,15 @@ public sealed partial class BuilderTools
     public string EditStatus(string? shipId=null,long since=0) =>
         Live(new Request { Action="edit_status", ShipId=shipId, Since=since });
 
-    [McpServerTool(Name="preview_edit"), Description("Preview related edits as one plan. Local operations automatically split for transport. For manual staging pass operationId, zero-based part and total parts, up to 256 steps each. Use remove instead of operations for cells or an inclusive min/max box filtered by block name or GUID. Use allBlocks=true only to clear an entire box. Guests use up to 16 explicit operations with requestHost. Review targets, cost, locks and adaptivePlan limits. Keep Receipt.OperationId and PreviewId and apply once.")]
+    [McpServerTool(Name="preview_edit"), Description("Preview related edits as one plan. Local operations automatically split for transport. For manual staging pass operationId, zero-based part and total parts, up to 256 steps each. Use remove.selectionId or replace.selectionId from inspect_selection, or use remove for cells or an inclusive min/max box filtered by block name or GUID. Use allBlocks=true only to clear an entire box. Guests use up to 16 explicit operations with requestHost. Review targets, cost, locks and adaptivePlan limits. Keep Receipt.OperationId and PreviewId and apply once.")]
     public string PreviewEdit(string shipId,EditOp[]? operations=null,string? operationId=null,double? budget=null,ShipRequirements? requirements=null,bool requestHost=false,RemovalSelection? remove=null,AdaptivePlan? adaptivePlan=null,int? part=null,int? parts=null,
-        [Description("Replace an exact set in one request. Use cells or min/max with block (source name or GUID) and withBlock (destination). Preserves rotation, color and footprint.")] ReplacementSelection? replace=null)
+        [Description("Replace an exact set in one request. Use cells or min/max with block (source name or GUID) and withBlock (destination). Preserves rotation, color and footprint.")] ReplacementSelection? replace=null,string? detail=null)
     {
         if ((operations==null?0:1)+(remove==null?0:1)+(replace==null?0:1)!=1 ||
             requestHost && (remove!=null || replace!=null || adaptivePlan!=null || part!=null || parts!=null))
             return Output(Reply.Fail("Choose operations or remove or replace. Guest proposals require explicit operations."));
         var request=new Request { Action="preview_edit", ShipId=shipId, OperationId=operationId, Operations=operations,
-            Budget=budget, Requirements=requirements,RequestHost=requestHost,Remove=remove,Replace=replace,AdaptivePlan=adaptivePlan,Part=part,Parts=parts };
+            Budget=budget, Requirements=requirements,RequestHost=requestHost,Detail=detail??"auto",Remove=remove,Replace=replace,AdaptivePlan=adaptivePlan,Part=part,Parts=parts };
         if (part!=null || parts!=null) return Live(request);
         // Allocate before sending even a guest proposal or a single-step plan.
         request.OperationId??=Guid.NewGuid().ToString("N");
@@ -163,18 +164,21 @@ public sealed partial class BuilderTools
 
     [McpServerTool(Name="apply_edit", Destructive=true), Description("Apply the entire reviewed batch once with previewId, operationId and shipId. Set confirmSession=true only after explicit player approval for this ship in chat. F8 can approve and apply instead. Include editApproved=true for removal or changes to existing work under that grant. During an approved session pass operations and a fresh stable operationId instead of previewId for immediate reversible edits. Pending means the queue continues automatically. Poll verify_edit with that operationId, never resubmit individual steps.")]
     public string ApplyEdit(string shipId,string operationId,string? previewId=null,bool confirmSession=false,
-        bool editApproved=false,EditOp[]? operations=null,double? budget=null,ShipRequirements? requirements=null) =>
-        Live(new Request { Action="apply_edit", ShipId=shipId, OperationId=operationId, PreviewId=previewId,
+        bool editApproved=false,EditOp[]? operations=null,double? budget=null,ShipRequirements? requirements=null,string? detail=null) =>
+        Live(new Request { Action="apply_edit", Detail=detail??"auto", ShipId=shipId, OperationId=operationId, PreviewId=previewId,
             ConfirmSession=confirmSession, EditApproved=editApproved, Operations=operations, Budget=budget, Requirements=requirements });
 
-    [McpServerTool(Name="verify_edit", ReadOnly=true), Description("Poll by operationId. While uploading, Staged is the next zero-based part to send. For a submitted plan use summary=true for counts and exceptions or summary=false for paged results and readback on up to 16 completed steps. Follow NextOffset. Never resubmit pending work.")]
-    public string VerifyEdit(string operationId,int offset=0,bool? summary=null) =>
-        Live(new Request { Action="verify_edit", OperationId=operationId,Offset=offset,Summary=summary??LiveOptions.Current.CompactProgress });
+    [McpServerTool(Name="verify_edit", ReadOnly=true), Description("Poll by operationId. While uploading, Staged is the next zero-based part to send. Use detail=full for paged steps and readback on up to 16 completed steps, or exceptions to page only affected steps. Legacy summary flags are exclusive with detail. Follow NextOffset. Never resubmit pending work.")]
+    public string VerifyEdit(string operationId,int offset=0,bool? summary=null,string? detail=null,string? viewRevision=null) =>
+        summary!=null && detail!=null ? Output(Reply.Fail("Choose detail or legacy summary, never both.")) :
+        Live(new Request { Action="verify_edit", OperationId=operationId,Offset=offset,Summary=summary==true,
+            ViewRevision=viewRevision, Detail=summary!=null?null:detail??(offset>0?"full":LiveOptions.Current.CompactProgress?"summary":"auto") });
 
     [McpServerTool(Name="undo_edit", Destructive=true), Description("Reverse eligible verified changes for originalId on this approved ship. Supply a new stable operationId for the undo request. Include editApproved=true if reversing intentional changes to player work. Other builders' changes are retained.")]
     public string UndoEdit(string shipId,string originalId,string operationId,bool editApproved=false,string[]? originalIds=null,
         string[]? stepKeys=null,bool tuningOnly=false,bool previewOnly=false,
-        [Description("For previewOnly=true, pass NextOffset from the previous undo_edit estimate. Omit when executing.")] int offset=0) =>
+        [Description("For previewOnly=true, pass NextOffset from the previous undo_edit estimate. Omit when executing.")] int offset=0,string? detail=null,string? viewRevision=null) =>
         Live(new Request { Action="undo_edit", ShipId=shipId, OriginalId=originalId, OperationId=operationId, EditApproved=editApproved,
-            OriginalIds=originalIds,StepKeys=stepKeys,TuningOnly=tuningOnly,PreviewOnly=previewOnly,Offset=offset });
+            OriginalIds=originalIds,StepKeys=stepKeys,TuningOnly=tuningOnly,PreviewOnly=previewOnly,Offset=offset,
+            Detail=detail??(offset>0?"full":"auto"),ViewRevision=viewRevision });
 }

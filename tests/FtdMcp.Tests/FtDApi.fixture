@@ -210,7 +210,7 @@ public class MainConstruct : AllConstruct
 public class Store<T>
 {
     public int Count;
-    public List<T> CopyToList() => default;
+    public List<T> CopyToList() => new List<T>();
     public T GetBlock(int i) => default;
     public Block GetBlockAsBlock(int i) => default;
 }
@@ -447,7 +447,7 @@ namespace Assets.Scripts.Persistence
 }
 namespace Newtonsoft.Json
 {
-    public static class JsonConvert { public static string SerializeObject(object value) => default; public static T DeserializeObject<T>(string json)=>default; }
+    public static class JsonConvert { public static string SerializeObject(object value) => System.Text.Json.JsonSerializer.Serialize(value); public static T DeserializeObject<T>(string json)=>default; }
 }
 namespace BrilliantSkies.Core { public static class Net { public static bool IsClient, IsConnected, IsServer; } }
 namespace NetInfrastructure
@@ -544,7 +544,8 @@ public enum BlockMaterial { Metal, Alloy, Wood, HeavyArmour, Stone, Glass, Lead,
 public class ArmorRefitVariants
 {
     public static ArmorRefitVariants FromLoadedItems() => new ArmorRefitVariants();
-    public int MaterialOf(ItemDefinition item) => -1;
+    public int MaterialOf(ItemDefinition item) => item.ComponentId.Name=="Metal Beam" ? 0 :
+        item.ComponentId.Name=="Alloy Beam" ? 1 : -1;
 }
 public class ArmorRefitRequest
 {
@@ -934,6 +935,70 @@ public class Block
 }
 public static class RemovalFixture
 {
+    public static void Damage(MainConstruct ship)
+    {
+        At(ship,0,0).CurrentHealth=4;
+        At(ship,4,0).IsAlive=false;
+        var gone=At(ship,8,0);
+        gone.IsDeleted=true;
+        foreach (var p in gone.LocalPositions) ship.AllBasics.Cells.Remove(p);
+    }
+
+    public static MainConstruct Beams()
+    {
+        var ship=LiveBridge();
+        var item=ship.Item;
+        item.ComponentId.Name="Metal Beam";
+        item.SizeInfo.ArrayPositionsUsed=4;
+        item.Weight=8;
+        var alloy=BrilliantSkies.Modding.Configured.i.Get<BrilliantSkies.Modding.Containers.ModificationComponentContainerItem>().Components[1];
+        alloy.ComponentId.Name="Alloy Beam";
+        alloy.SizeInfo.ArrayPositionsUsed=4;
+        alloy.ExtraSettings.StructuralComponent=true;
+        item.Cost=new ResourcePacket { Material=24 };
+        ship.PowerUsageCreationAndFuelRestricted=ship.iBlockTypeStorage=ship;
+        ship.PropulsionStore=new Store<PropulsionModule>();
+        ship.FuelEngineStore=ship.SimpleCannonStore=new Store<Block>();
+        ship.MainframeStore=new Store<AIMainframe>();
+        ship.DetectionComponents=new Store<Sensor>();
+        ship.LocalWeaponControllerStore=new Store<BrilliantSkies.Blocks.Ai.WeaponControl.AiWeaponControlBlock>();
+        ship.StorageRestricted=new Storage { Ammo=new Storage() };
+        var child=new SubConstruct { Main=ship, PersistentSubConstructIndex=42, AllBasicsRestricted=new Basics(),
+            DecorationsRestricted=new Decorations() };
+        child.AllBasics=child.AllBasicsRestricted;
+        var point=new Vector3i(0,0,0);
+        var part=new Block { ParentConstruct=child, LocalPosition=point, item=item,LocalPositions=new[]{point},
+            LocalPositionsCount=1, IsAlive=true,CurrentHealth=10,MaximumHealth=10,IdSet=At(ship,0,0).IdSet };
+        child.AllBasics.Cells[point]=part;
+        child.AllBasics.AliveAndDead=new BlockList { Blocks=new List<Block>{part} };
+        ship.AllSubConstructsPerIndex=ship.AllBasics.AllSubconstructsBelowUs=new List<SubConstruct>{child};
+        item.AttachDirections.Up=item.AttachDirections.Down=true;
+        var cells=ship.AllBasics.Cells;
+        cells.Clear();
+        ship.AllBasics.AliveAndDead.Blocks.Clear();
+        for (int y=0;y<20;y++)
+        for (int i=-1;i<24;i++)
+        {
+            var p=new Vector3i(i*4,y,0);
+            var b=new Block { ParentConstruct=ship, LocalPosition=p, item=item,LocalPositions=new Vector3i[4],
+                LocalPositionsCount=4,IsAlive=true,CurrentHealth=10,MaximumHealth=10,
+                IdSet=new IdSet { Name=new Var<string>(),IgnoreFacesRestriction=new Var<bool>() } };
+            for (int j=0;j<4;j++) cells[b.LocalPositions[j]=new Vector3i(i*4+j,y,0)]=b;
+            ship.AllBasics.AliveAndDead.Blocks.Add(b);
+        }
+        return ship;
+    }
+
+    public static void Substitute(MainConstruct ship)
+    {
+        var b=At(ship,0,0);
+        var next=new Block { ParentConstruct=ship, LocalPosition=b.LocalPosition, item=b.item,LocalPositions=b.LocalPositions,
+            LocalPositionsCount=b.LocalPositionsCount, IsAlive=true,CurrentHealth=10,MaximumHealth=10,IdSet=b.IdSet };
+        foreach (var p in b.LocalPositions) ship.AllBasics.Cells[p]=next;
+        var blocks=ship.AllBasics.AliveAndDead.Blocks;
+        blocks[blocks.IndexOf(b)]=next;
+    }
+
     public static MainConstruct LiveBridge()
     {
         var ship=Bridges();

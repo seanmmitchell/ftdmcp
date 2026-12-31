@@ -18,11 +18,11 @@ with the reported operation ID. Never repeat a run to recover an unknown submiss
 Frame timing is measured by the mod between scheduler ticks. Older companions may return
 only wall times. Journal counters cover the process, including concurrent users.
 .EXAMPLE
-./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.7.0-rc4/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial
+./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.7.0-rc5/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial
 .EXAMPLE
-./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.7.0-rc4/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial -OperationsFile ./refit.json -Preview
+./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.7.0-rc5/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial -OperationsFile ./refit.json -Preview
 .EXAMPLE
-./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.7.0-rc4/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial -OperationsFile ./refit.json -Apply -ApproveDisposableShip -ConfirmSession -CancelAfterVerified 41
+./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.7.0-rc5/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial -OperationsFile ./refit.json -Apply -ApproveDisposableShip -ConfirmSession -CancelAfterVerified 41
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(

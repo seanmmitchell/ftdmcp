@@ -15,8 +15,10 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
     public string? LiveLabel { get; private set; }
     private float updateLabel;
 
-    EditOp[] IRemovalPlanner.SelectRemovals(string ship,RemovalSelection selection) =>
-        VesselInspector.SelectRemovals(Resolve(ship),selection);
+    EditOp[] IRemovalPlanner.SelectRemovals(string ship,RemovalSelection selection)
+    {
+        return vessels.PlanSelection(Resolve(ship),ship,directory.ActiveBrief(ship),selection);
+    }
 
     void IEngineeringReview.Review(string id,EditOp[] operations,Reply reply)
     {
@@ -37,7 +39,15 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
         return directory.Resolve(ship);
     }
 
-    string ILivePort.Actor => yard.Active ? authority.Actor : "";
+    string ILivePort.Actor
+    {
+        get
+        {
+            var actor=yard.Active ? authority.Actor : "";
+            vessels.BindSelections(actor);
+            return actor;
+        }
+    }
     string ILivePort.Name(string id) => Resolve(id).GetBlueprintName();
     string? ILivePort.Denied(string id) => Authority.DeniedForShip(Resolve(id));
     Reply ILivePort.Read(Request request)

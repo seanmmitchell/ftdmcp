@@ -117,8 +117,8 @@ public sealed partial class BuilderTools(IBuilder bridge)
         Send(new Request { Action = "preview", Target = target, PreviewId = previewId, Length = length, Width = width, Material = material, ShipId=shipId, Cell=cell });
 
     [McpServerTool(Name = "cancel_preview"), Description("Cancel a fleet/deck preview with target and previewId. For live edits pass shipId and operationId, plus previewId for an unsubmitted preview. Set revoke=true with shipId to end its session approval and cancel unsent steps. Submitted work is still verified.")]
-    public string Cancel(string? target=null, string? previewId=null,string? shipId=null,string? operationId=null,bool revoke=false) =>
-        shipId!=null || operationId!=null || revoke ? Live(new Request { Action="cancel_edit", ShipId=shipId,
+    public string Cancel(string? target=null, string? previewId=null,string? shipId=null,string? operationId=null,bool revoke=false,string? detail=null) =>
+        shipId!=null || operationId!=null || revoke ? Live(new Request { Action="cancel_edit", Detail=detail??"auto", ShipId=shipId,
             OperationId=operationId, Revoke=revoke, PreviewId=previewId }) :
             Send(new Request { Action = "cancel", Target = target, PreviewId = previewId });
 

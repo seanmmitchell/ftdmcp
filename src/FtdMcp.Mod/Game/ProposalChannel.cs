@@ -155,7 +155,7 @@ internal sealed partial class ProposalChannel(FleetDirectory directory, LiveEdit
                 if (e.Answer?.Receipt?.Status=="unknown" && Current(e.Endpoint,e.Peer) &&
                     Time.unscaledTime>=e.Next && e.Nonce!=Guid.Empty)
                     RequestStatus(e,Time.unscaledTime);
-                return GuestReply(e,e.Answer?.Receipt??new EditReceipt { Status="pending" },request.Summary,request.Offset);
+                return CurrentView(e,request);
             }
             if (request.RequestHost)
             {
@@ -190,7 +190,7 @@ internal sealed partial class ProposalChannel(FleetDirectory directory, LiveEdit
         var payload=Encode(new Plan { Operations=r.Operations, Requirements=r.Requirements, Budget=r.Budget });
         if (existing!=null)
             return existing.ShipId==r.ShipId && existing.Payload!.SequenceEqual(payload)
-                ? existing.Answer??Pending(existing) : Reply.Fail("Use a new operation ID for a changed proposal.");
+                ? CurrentView(existing,r) : Reply.Fail("Use a new operation ID for a changed proposal.");
         if (exchanges.Count>=32) return Reply.Fail("32 active host proposals. Wait for a pending report.");
         var endpoint=Bind(directory.Resolve(r.ShipId!));
         var host=Roster?.GetServer();
@@ -200,20 +200,23 @@ internal sealed partial class ProposalChannel(FleetDirectory directory, LiveEdit
             ShipId=r.ShipId!, OperationId=id, Payload=payload, Expiry=Time.unscaledTime+12f };
         exchanges.Add(exchange.Ticket,exchange,id);
         RequestStatus(exchange,Time.unscaledTime);
-        return Pending(exchange);
+        return CurrentView(exchange,r);
     }
 
-    private static Reply Pending(Exchange e) => GuestReply(e,new EditReceipt { Status="pending" });
+    private static Reply CurrentView(Exchange e,Request request) =>
+        GuestReply(e,e.Answer?.Receipt??new EditReceipt { Status="pending" },request.Summary,request.Offset,request);
 
-    private static Reply GuestReply(Exchange e,EditReceipt full,bool summary=false,int offset=0)
+    private static Reply GuestReply(Exchange e,EditReceipt full,bool summary=false,int offset=0,Request? request=null)
     {
-        var result=LiveEdits.GuestPage(full,summary,offset);
+        var view=request?.Detail!=null?LiveEdits.GuestView(full,request):null;
+        if (view!=null && !view.Ok) return view;
+        var result=view?.Receipt??LiveEdits.GuestPage(full,summary,offset);
         result.OperationId=e.OperationId;
         result.ShipId=e.ShipId;
         result.Actor="host";
         result.OriginalId=null;
         return new Reply { Ok=result.Status is not ("unknown" or "skipped" or "cancelled"),
-            Receipt=result, Protocol=LiveEdits.Protocol, Message=result.Status switch
+            Receipt=result, Display=view?.Display, NextOffset=view?.NextOffset, Protocol=LiveEdits.Protocol, Message=result.Status switch
             {
                 "preview" => "Awaiting explicit host approval. Use verify_edit for updates.",
                 "pending" => "Waiting for the matched host's response. Use verify_edit with this operation ID.",

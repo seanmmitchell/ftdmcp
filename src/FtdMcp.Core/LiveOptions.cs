@@ -7,7 +7,7 @@ namespace FtdMcp.Core;
 public sealed class LiveOptions
 {
     public const string Version="0.7.0";
-    public const string BuildId="0.7.0-rc4";
+    public const string BuildId="0.7.0-rc5";
     public static readonly LiveOptions Current=Load(Path.Combine(Path.GetDirectoryName(Wire.Endpoint)!,"ftdmcp.json"));
     public int FrameBudgetMs { get; set; }=2;
     public int VerificationTimeoutMs { get; set; }=15000;

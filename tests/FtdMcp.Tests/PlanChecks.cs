@@ -181,7 +181,7 @@ internal static class PlanChecks
         ops[0].Priority=9;
         Reply Send()=>JsonSerializer.Deserialize<Reply>(tools.PreviewEdit("ship",ops,"linked"))!;
         var p=Send();
-        Must(p.Ok && p.Receipt?.Total==360 && p.NextOffset!=null,p.Message);
+        Must(p.Ok && p.Receipt?.Total==360 && p.Display is {DetailUsed:"summary",Returned:0} && p.NextOffset==null,p.Message);
         Must(Send().PreviewId==p.PreviewId && port.Sent==0,"idempotent upload");
         ops[359].Block="Metal";
         Must(!Send().Ok,"accepted a changed final part after a matching first part");
@@ -275,7 +275,10 @@ internal static class PlanChecks
             engine.Tick(100);
             Must(port.Sent==1,"expected one submitted placement");
             var cancel=R("cancel_edit","cancel");cancel.Revoke=revoke;
-            Must(engine.Execute(cancel).Ok,"cancel failed");
+            cancel.Detail="summary";
+            var stopped=engine.Execute(cancel);
+            Must(stopped.Ok && (revoke || stopped.Display is { Total:4, ExceptionTotal:3, Returned:3 } &&
+                stopped.Receipt?.Counts?["pending"]==1),"cancel failed or hid submitted work");
             var poll=R("verify_edit","cancel");
             var now=engine.Execute(poll).Receipt!;
             Must(now.Counts is {} counts && counts.GetValueOrDefault("cancelled")==3 && counts["pending"]==1,
@@ -416,11 +419,15 @@ internal static class PlanChecks
         Must(port.GroupPumpLimit==1,"plan limit did not reach grouped dispatch");
         undo.OriginalId="large";
         undo.PreviewOnly=true;
+        undo.Detail="auto";
+        var overview=engine.Execute(undo);
+        Must(overview.Display is { DetailUsed:"summary", ReadTool:"undo_edit", Total:360 } &&
+            overview.Display.Eligible+overview.Display.Blocked==360 && port.Reversed.Count==0,"undo totals");
         var reviewed=new HashSet<string>();
         do
         {
             var slice=JsonSerializer.Deserialize<Reply>(new BuilderTools(new Bridge(engine))
-                .UndoEdit("ship","large","reverse",previewOnly:true,offset:undo.Offset))!;
+                .UndoEdit("ship","large","reverse",previewOnly:true,offset:undo.Offset,detail:"full"))!;
             Must(slice.Ok && slice.Receipt!.Offset==reviewed.Count && slice.Receipt.Steps.All(s=>reviewed.Add(s.Key)),
                 "large undo preview repeated the first page");
             if (slice.NextOffset==null) break;

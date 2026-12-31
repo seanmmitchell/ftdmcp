@@ -17,8 +17,14 @@ internal static class AdapterChecks
             const string fields="""
                 namespace UnityEngine
                 {
-                    public struct Vector3 { public float x,y,z; public float sqrMagnitude=>0f; public static Vector3 zero=>default; }
-                    public static class Time { public static int frameCount {get;set;} }
+                    public struct Vector3
+                    {
+                        public float x,y,z;
+                        public Vector3(float a,float b,float c) { x=a; y=b; z=c; }
+                        public float sqrMagnitude=>0f;
+                        public static Vector3 zero=>default;
+                    }
+                    public static class Time { public static int frameCount {get;set;} public static float time=>0; }
                     public struct Quaternion {}
                     public struct Color {}
                     public class Transform {}
@@ -41,6 +47,7 @@ internal static class AdapterChecks
             CheckNativeGroups(native,adapter);
             CheckGroupSettlement(unity,native,adapter);
             ClientReliabilityChecks.Region(native,adapter.Assembly);
+            SelectionChecks.Run(native,adapter.Assembly);
             VehicleChecks.Adapter(native,adapter);
             var configure=adapter.GetMethod("Configure",BindingFlags.Static|BindingFlags.NonPublic)!;
             var read=adapter.GetMethod("CombatSettings",BindingFlags.Static|BindingFlags.NonPublic)!;

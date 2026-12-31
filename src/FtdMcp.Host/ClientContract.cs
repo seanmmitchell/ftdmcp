@@ -20,8 +20,39 @@ public static class ClientContract
                 return result;
             });
             filters.AddCallToolFilter(next=>async (context,ct)=>
-                Report(context.Params?.Name??"",await next(context,ct)));
+            {
+                var call=context.Params;
+                // Default binding ignores unknown JSON members. Reject misspelled constraints
+                // before a caller can accidentally select or preview a broader set.
+                if (call?.Arguments is { } args && call.Name is "refine_selection" or "preview_edit")
+                {
+                    try
+                    {
+                        if (call.Name=="refine_selection")
+                        {
+                            if (args.TryGetValue("filter",out var filter)) filter.Deserialize<SelectionFilter>(StrictSelectors);
+                        }
+                        else
+                        {
+                            if (args.TryGetValue("remove",out var remove)) remove.Deserialize<RemovalSelection>(StrictSelectors);
+                            if (args.TryGetValue("replace",out var replace)) replace.Deserialize<ReplacementSelection>(StrictSelectors);
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        string field=call.Name=="refine_selection"?"selection filter":"edit selector";
+                        return Report(call.Name,new CallToolResult { Content=[new TextContentBlock {
+                            Text=JsonSerializer.Serialize(Reply.Fail("Unsupported "+field+". Check field names and types in tools/list.")) }] });
+                    }
+                }
+                return Report(call?.Name??"",await next(context,ct));
+            });
         });
+
+    private static readonly JsonSerializerOptions StrictSelectors=new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
+    };
 
     // Don't mutate the SDK's shared tool object. Concurrent HTTP requests can use it.
     public static Tool Describe(Tool source)
@@ -62,6 +93,8 @@ public static class ClientContract
                 point["maxItems"]=3;
                 if (tool=="preview_edit") { field["minItems"]=1; field["maxItems"]=8192; }
             }
+            if (key=="sample") { field["minimum"]=1; field["maximum"]=16; }
+            if (key=="minimumHealthPercent") { field["minimum"]=0; field["maximum"]=100; }
             if (key=="rotation") { field["minimum"]=0; field["maximum"]=23; }
             if (key is "offset" or "budget" or "part" or "since") field["minimum"]=0;
             if (key=="parts") field["minimum"]=1;
@@ -72,6 +105,8 @@ public static class ClientContract
             if (key=="durationSeconds") { field["minimum"]=1; field["maximum"]=300; }
             string? choices=(tool,key) switch
             {
+                (_,"detail")=>"auto summary full exceptions",
+                ("refine_selection","mode")=>"filter union intersection subtract",
                 (_,"vehicleProfile" or "profile")=>"surface_ship hydrofoil submarine aircraft hovercraft land",
                 (_,"manualController")=>"waterSimple air",
                 (_,"action")=>"place rotate remove replace configure prefab",
@@ -97,6 +132,11 @@ public static class ClientContract
 
     private static string Description(string tool,string key)=>key switch
     {
+        "detail"=>"Auto summarizes large results. Request summary, full or exceptions. Use inspect_selection or verify_edit with the returned ID for omitted rows.",
+        "selectionId" or "otherSelectionId"=>"Frozen selection on this ship and in this session. Use inspect_selection before editing.",
+        "sample"=>"Deterministic first 1 to 16 members. Omit for paging.",
+        "viewRevision"=>"Repeat Display.ViewRevision on later exception pages. Restart at offset 0 if changed.",
+        "filter"=>"Inclusive bounds touch any occupied cell unless fullyContained. Exclusions always reject the whole touched root. validOnly drops unavailable or changed members.",
         "target"=>"Target returned by inspect_construct. Refresh after focus changes.",
         "shipId"=>"Live team ship ID from list_ships. Refresh after reload.",
         "ships"=>"Each member takes exactly one of designId, fileId or shipId.",
@@ -233,7 +273,10 @@ public static class ClientContract
             summary["operationId"]=attempted.GetString();
         string? message=data.TryGetProperty("Message",out var msg)?msg.GetString():null;
         string? status=null;
-        bool unknownSteps=false;
+        bool unknownSteps=false,readbackConcern=false;
+        if (data.TryGetProperty("EngineeringWarnings",out var warnings) && warnings.ValueKind==JsonValueKind.Array &&
+            warnings.GetArrayLength()!=0)
+            summary["engineeringWarnings"]=JsonNode.Parse(warnings.GetRawText());
         if (data.TryGetProperty("Receipt",out var receipt) && receipt.ValueKind==JsonValueKind.Object)
         {
             if (receipt.TryGetProperty("Status",out var state)) status=state.GetString();
@@ -245,8 +288,28 @@ public static class ClientContract
                 summary["counts"]=JsonNode.Parse(counts.GetRawText());
                 unknownSteps=counts.TryGetProperty("unknown",out var n) && n.GetInt32()>0;
             }
+            if (receipt.TryGetProperty("Steps",out var rows) && rows.ValueKind==JsonValueKind.Array)
+            {
+                var observations=new Dictionary<string,int>();
+                foreach (var row in rows.EnumerateArray())
+                {
+                    if (!row.TryGetProperty("CurrentStatus",out var current) || current.ValueKind!=JsonValueKind.String) continue;
+                    var observed=current.GetString()!;
+                    observations[observed]=observations.GetValueOrDefault(observed)+1;
+                    if (observed is not ("verified" or "reversed") ||
+                        !row.TryGetProperty("Status",out var recorded) || observed!=recorded.GetString())
+                        readbackConcern=true;
+                }
+                if (observations.Count>0) summary["readbackCounts"]=JsonSerializer.SerializeToNode(observations);
+            }
             if (receipt.TryGetProperty("Recoveries",out var recovered)) summary["recoveries"]=recovered.GetInt32();
         }
+        if (data.TryGetProperty("Display",out var display) && display.ValueKind==JsonValueKind.Object)
+            foreach (var field in display.EnumerateObject())
+                summary[JsonNamingPolicy.CamelCase.ConvertName(field.Name)]=JsonNode.Parse(field.Value.GetRawText());
+        if (data.TryGetProperty("Selection",out var selection) && selection.ValueKind==JsonValueKind.Object)
+            foreach (var field in selection.EnumerateObject())
+                summary[JsonNamingPolicy.CamelCase.ConvertName(field.Name)]=JsonNode.Parse(field.Value.GetRawText());
         if (data.TryGetProperty("PreviewId",out var preview)) summary["previewId"]=preview.GetString();
         if (data.TryGetProperty("NextOffset",out var offset) && offset.ValueKind==JsonValueKind.Number)
             summary["nextOffset"]=offset.GetInt32();
@@ -254,6 +317,10 @@ public static class ClientContract
             summary["cursor"]=cursor.GetInt64();
         summary["status"]=status??(failed?"rejected":"ok");
         summary["message"]=message;
+        if (status=="preview")
+            summary["nextAction"]=summary["readTool"]?.ToString()=="undo_edit"?
+                "Review eligible and blocked changes. Execution rechecks eligibility.":
+                "Check the preview, warnings and permissions. Review omitted steps with verify_edit before applying.";
         if (status=="uploading" && !failed && data.TryGetProperty("Staged",out var staged) &&
             data.TryGetProperty("Parts",out var parts))
         {
@@ -261,9 +328,9 @@ public static class ClientContract
             summary["parts"]=parts.GetInt32();
             summary["nextAction"]="Continue preview_edit with the same ID and unchanged parts, or cancel the upload. Do not apply yet.";
         }
-        else if (status is "pending" or "preparing" or "waiting_materials" or "unknown" or "partial" || failed)
+        else if (status is "pending" or "preparing" or "waiting_materials" or "unknown" or "partial" || failed || unknownSteps || readbackConcern)
         {
-            bool uncertain=status=="unknown" || unknownSteps || message?.StartsWith("No reply",StringComparison.Ordinal)==true;
+            bool uncertain=status=="unknown" || unknownSteps || readbackConcern || message?.StartsWith("No reply",StringComparison.Ordinal)==true;
             summary["safeToReplay"]=false;
             summary["nextAction"]=uncertain ?
                 "Inspect the ship and reconcile the original operation ID. Do not replay uncertain work." :
@@ -285,8 +352,6 @@ public static class ClientContract
                 ModInfo=data.TryGetProperty("ModInfo",out var info)?info.Deserialize<BuildInfo>():null,
                 DesignerAvailable=data.TryGetProperty("DesignerAvailable",out var active)?active.Deserialize<bool?>():null
             });
-            diagnostics["companionFeatures"]=new JsonArray("linkedPlans","recoveryReports","regionPaging",
-                "groupedUndo","adaptivePlan","bulkRemoval","bulkReplacement");
             diagnostics["guidance"]=diagnostics["nextAction"]!.GetValue<string>();
             if (failed && diagnostics["status"]!.GetValue<string>() != "ready")
                 summary["nextAction"]=diagnostics["guidance"]!.GetValue<string>();
