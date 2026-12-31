@@ -16,7 +16,8 @@ if (args is ["--designer-proof"] or ["--demo-proof"])
 
 int passed = 0;
 string[] stdioTools=[];
-string builderInstructions = "";
+const string guideUri = "ftdmcp://guides/ftd-builder";
+string builderGuide = "";
 void Check(string test, Action body)
 {
     body();
@@ -476,12 +477,7 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         }
         var init = Rpc("initialize",new { protocolVersion = "2025-11-25", capabilities = new {}, clientInfo = new { name = "test", version = "1" } });
         Require(init.TryGetProperty("serverInfo", out _));
-        var skill = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "SKILL.md"));
-        int headerEnd = Array.IndexOf(skill, "---", 1);
-        Require(skill[0] == "---" && headerEnd > 1, "Builder skill metadata missing.");
-        builderInstructions = string.Join("\n", skill.Skip(headerEnd + 1)).Trim();
-        Require(builderInstructions.Length > 0 && init.GetProperty("instructions").GetString() == builderInstructions,
-            "Stdio must deliver the shared builder skill without its metadata.");
+        Require(!init.TryGetProperty("instructions", out _), "Stdio should start without a prescribed workflow.");
         child.StandardInput.WriteLine("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
         var tools=Rpc("tools/list",new {}).GetProperty("tools").EnumerateArray().ToArray();
         Require(tools.Length>=47 && tools.Any(x=>x.GetProperty("name").GetString()=="edit_status"));
@@ -640,6 +636,18 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         Require(reverse.Receipt?.Status=="reversed",reverse.Message);
         Require(Call("inspect_ship",new {shipId=twins[0].ShipId}).Ships!.Single().Blocks==copies[0].Blocks);
         Require(Call("cancel_preview",new {shipId=twins[0].ShipId,revoke=true}).Ok);
+
+        // Complete the entire scenario before requesting any guidance.
+        var skill = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "SKILL.md"));
+        int headerEnd = Array.IndexOf(skill, "---", 1);
+        Require(skill[0] == "---" && headerEnd > 1, "Builder skill metadata missing.");
+        builderGuide = string.Join("\n", skill.Skip(headerEnd + 1)).Trim();
+        var resources = Rpc("resources/list", new {}).GetProperty("resources").EnumerateArray();
+        var guide = resources.Single(r => r.GetProperty("uri").GetString() == guideUri);
+        Require(guide.GetProperty("mimeType").GetString() == "text/markdown");
+        var page = Rpc("resources/read", new { uri = guideUri }).GetProperty("contents")[0];
+        Require(builderGuide.Length > 0 && page.GetProperty("text").GetString() == builderGuide,
+            "Stdio should serve the builder guide on demand.");
         child.StandardInput.Close();
         Require(child.WaitForExit(5000) && child.ExitCode == 0);
     }
@@ -690,7 +698,7 @@ async Task VerifyHttp(bool live)
         Require(rejected.StatusCode == System.Net.HttpStatusCode.Forbidden);
         await using var transport = new HttpClientTransport(new() { Endpoint = endpoint }, http);
         await using var client = await McpClient.CreateAsync(transport, cancellationToken: ct);
-        Require(client.ServerInstructions == builderInstructions, "HTTP and stdio builder instructions differ.");
+        Require(string.IsNullOrEmpty(client.ServerInstructions), "HTTP should start without a prescribed workflow.");
         var tools = await client.ListToolsAsync(cancellationToken: ct);
         Require(tools.Select(t=>t.Name).Order().SequenceEqual(stdioTools),"HTTP and stdio discovery differ.");
         var result = await client.CallToolAsync("inspect_construct", cancellationToken: ct);
@@ -700,6 +708,9 @@ async Task VerifyHttp(bool live)
         var fleet = await client.CallToolAsync("list_schematics", cancellationToken: ct);
         using var json = JsonDocument.Parse(((TextContentBlock)fleet.Content[0]).Text);
         Require(json.RootElement.GetArrayLength() == Catalog.Designs.Count);
+        var guide = await client.ReadResourceAsync(guideUri, cancellationToken: ct);
+        Require(guide.Contents.Single() is TextResourceContents content && content.Text == builderGuide,
+            "HTTP and stdio builder guides differ.");
     }
     finally
     {
