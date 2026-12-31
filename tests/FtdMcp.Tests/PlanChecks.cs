@@ -10,7 +10,7 @@ internal static partial class PlanChecks
         public bool Independent,Wide;
         public int Interrupt=-1;
         public double? Supply;
-        public bool CanBatch(EditOp op)=>Independent;
+        public bool CanBatch(EditOp op,EditStep check)=>Independent;
         public int Reviews;
         public void Review(string ship,EditOp[] operations,Reply reply)
         {

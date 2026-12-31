@@ -56,7 +56,7 @@ public sealed class LiveOptions
 // Opt in only when separate native commands can safely share a verification frame.
 public interface IIndependentEditPort
 {
-    bool CanBatch(EditOp op);
+    bool CanBatch(EditOp op,EditStep check);
 }
 
 public interface ILiveGroupPort

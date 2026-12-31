@@ -92,7 +92,7 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner, II
         return step;
     }
 
-    bool IIndependentEditPort.CanBatch(EditOp op) => NativeEditor.CanBatch(op);
+    bool IIndependentEditPort.CanBatch(EditOp op,EditStep check) => NativeEditor.CanBatch(op,check);
 
     EditStep ILivePort.Submit(string id,EditOp op,string key)
     {

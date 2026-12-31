@@ -224,13 +224,17 @@ internal static class AdapterChecks
         var instance=Activator.CreateInstance(editor)!;
         var operation=editor.Assembly.GetType("FtdMcp.Core.EditOp",true)!;
         var canBatch=editor.GetMethod("CanBatch",BindingFlags.NonPublic|BindingFlags.Static)!;
-        bool Eligible(object input) => (bool)canBatch.Invoke(null,[
-            System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(input),operation)])!;
+        var stepType=editor.Assembly.GetType("FtdMcp.Core.EditStep",true)!;
+        bool Eligible(object input,double cost=0,double? available=null) => (bool)canBatch.Invoke(null,[
+            System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(input),operation),
+            System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(
+                new { Cost=cost,AvailableMaterials=available }),stepType)])!;
         var root=native.GetType("RemovalFixture")!.GetMethod("At")!.Invoke(null,[ship,0,0])!;
         var item=root.GetType().GetField("item")!.GetValue(root)!;
         var component=item.GetType().GetField("ComponentId")!.GetValue(item)!;
         var guid=component.GetType().GetField("Guid")!.GetValue(component)!.ToString();
-        if (!Eligible(new { Action="place",Block=guid }) ||
+        var place=new { Action="place",Block=guid };
+        if (!Eligible(place) || Eligible(place,1) || Eligible(place,2,1) || !Eligible(place,2,2) ||
             !Eligible(new { Action="configure",Settings=new { name="Trial" } }) ||
             Eligible(new { Action="configure",Settings=new { name="Trial",shellIndex="1" } }))
             throw new Exception("Wrong native batch eligibility");

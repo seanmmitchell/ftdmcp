@@ -30,7 +30,7 @@ public sealed partial class LiveEdits
                 op.Action=="place" && op.Settings?.Count>0) break;
             var check=n==first?steps[n]:Check(b,n);
             if (check.Status!="ready" || !check.Reversible || check.Cells.Length==0 ||
-                !independent.CanBatch(op)) break;
+                !independent.CanBatch(op,check)) break;
             cost+=check.Cost;
             available=Math.Min(available,check.AvailableMaterials??double.PositiveInfinity);
             if (spent+cost>b.Budget || cost>available ||
@@ -51,7 +51,8 @@ public sealed partial class LiveEdits
                     port.Denied(b.Ship)!=null) break;
                 var current=Check(b,n);
                 if (current.Status!="ready" || !current.Reversible || current.Cost!=planned.Cost ||
-                    current.AvailableMaterials<current.Cost || current.Rotation!=planned.Rotation ||
+                    !independent.CanBatch(b.Ops[n],current) || current.AvailableMaterials<current.Cost ||
+                    current.Rotation!=planned.Rotation ||
                     current.Cells.Length!=planned.Cells.Length ||
                     current.Cells.Where((cell,i)=>!cell.SequenceEqual(planned.Cells[i])).Any() ||
                     timer.ElapsedMilliseconds>=budgetMs) break;

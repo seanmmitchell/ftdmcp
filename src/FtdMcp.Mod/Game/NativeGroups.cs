@@ -41,8 +41,11 @@ internal sealed partial class Designer : ILiveGroupPort, IGroupUndoPort, IIdenti
 
 internal sealed partial class NativeEditor
 {
-    internal static bool CanBatch(EditOp op)
+    internal static bool CanBatch(EditOp op,EditStep check)
     {
+        // A native check for one root cannot establish the shared material budget.
+        // Free builds and settings have zero cost and need no supply reading.
+        if (check.Cost>0 && !(check.AvailableMaterials>=check.Cost)) return false;
         // Keep grid creation, drive budgeting, pumps and network-wide changes serial.
         // The scheduler has already checked the block and validated the setting values.
         if (op.Action=="configure")
