@@ -41,6 +41,22 @@ internal sealed partial class Designer : ILiveGroupPort, IGroupUndoPort, IIdenti
 
 internal sealed partial class NativeEditor
 {
+    internal static bool CanBatch(EditOp op)
+    {
+        // Keep grid creation, drive budgeting, pumps and network-wide changes serial.
+        // The scheduler has already checked the block and validated the setting values.
+        if (op.Action=="configure")
+            return op.Settings is { Count:>0 } && op.Settings.Keys.All(k=>k is
+                "name" or "weaponSlotMask" or "requiredAccuracy" or "firingDelay" or "idleAzimuth" or
+                "idleElevation" or "rotationSpeedLimit" or "lockAzimuth" or "lockElevation" or
+                "priority" or "maximumFireRate" or "pidGain" or "pidIntegral" or "pidDerivative");
+        if (op.Action!="place" || op.Block==null) return false;
+        var item=VesselInspector.Resolve(op.Block);
+        return item.ItemType==enumItemType.block &&
+            item.ExtraSettings.StructuralComponent && !Authority.Pump(item) &&
+            VehicleProfiles.PropellerDiameter(item.Code?.ClassName)==0;
+    }
+
     internal void Release(string[] keys)
     {
         foreach (var key in keys) records.Remove(key);

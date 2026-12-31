@@ -4,8 +4,9 @@ using System.Text.Json;
 namespace FtdMcp.Host;
 
 // Offline smoke test for the shared MCP and approval path. This does not simulate FtD physics.
-public sealed partial class DemoDesigner : ILivePort
+public sealed partial class DemoDesigner : ILivePort, IIndependentEditPort
 {
+    bool IIndependentEditPort.CanBatch(EditOp op) => op.Action=="place" && Deck.Materials.ContainsKey(op.Block??"");
     private LiveEdits? edits;
     public LiveEdits Live => edits ??=new LiveEdits(this,new ReceiptStore(null));
     public Reply? Route(Request request) => request.RequestHost ? Reply.Fail("Host proposals require multiplayer Designer.") : null;

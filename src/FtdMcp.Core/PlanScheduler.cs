@@ -247,6 +247,9 @@ public sealed partial class LiveEdits
                     Set(steps[n],"skipped","Shared native undo blocked. Retained the entire group.");
                 return true;
             }
+            if (!undo && b.Requester==null && targetGroup>1 && op.Action is "place" or "configure" &&
+                port is IIndependentEditPort independent && DispatchIndependent(b,pos,spent,now,timer,budgetMs,independent))
+                return true;
             if (!undo && b.Requester==null && port is ILiveGroupPort groups && op.Action is "remove" or "replace" &&
                 op.ExpectedBlock!=null && targetGroup>1)
             {

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FtdMcp.Mod;
 
-internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
+internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner, IIndependentEditPort
 {
     private readonly NativeEditor editor=new();
     private readonly VesselInspector vessels=new();
@@ -91,6 +91,8 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
         }
         return step;
     }
+
+    bool IIndependentEditPort.CanBatch(EditOp op) => NativeEditor.CanBatch(op);
 
     EditStep ILivePort.Submit(string id,EditOp op,string key)
     {

@@ -223,6 +223,17 @@ internal static class AdapterChecks
         var ship=native.GetType("RemovalFixture",true)!.GetMethod("LiveBridge")!.Invoke(null,null)!;
         var instance=Activator.CreateInstance(editor)!;
         var operation=editor.Assembly.GetType("FtdMcp.Core.EditOp",true)!;
+        var canBatch=editor.GetMethod("CanBatch",BindingFlags.NonPublic|BindingFlags.Static)!;
+        bool Eligible(object input) => (bool)canBatch.Invoke(null,[
+            System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(input),operation)])!;
+        var root=native.GetType("RemovalFixture")!.GetMethod("At")!.Invoke(null,[ship,0,0])!;
+        var item=root.GetType().GetField("item")!.GetValue(root)!;
+        var component=item.GetType().GetField("ComponentId")!.GetValue(item)!;
+        var guid=component.GetType().GetField("Guid")!.GetValue(component)!.ToString();
+        if (!Eligible(new { Action="place",Block=guid }) ||
+            !Eligible(new { Action="configure",Settings=new { name="Trial" } }) ||
+            Eligible(new { Action="configure",Settings=new { name="Trial",shellIndex="1" } }))
+            throw new Exception("Wrong native batch eligibility");
         var ops=(Array)System.Text.Json.JsonSerializer.Deserialize(
             """[{"Action":"remove","Cell":[0,0,0],"Key":"a"},{"Action":"remove","Cell":[0,1,0],"Key":"b"}]""",
             operation.MakeArrayType())!;

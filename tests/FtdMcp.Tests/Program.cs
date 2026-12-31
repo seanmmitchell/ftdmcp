@@ -65,6 +65,7 @@ Check("native batch conflicts, safe undo, actor scope and stale previews", LiveC
 Check("Receipt coalescing, proposal history and MCP diagnostics", ClientReliabilityChecks.Verify);
 Check("Startup preserves previews and redacts bridge details", StartupChecks.Contract);
 Check("Rejected single and multipart previews preserve undo history",PlanChecks.RejectedPreviewHistory);
+Check("Bounded independent placement and configuration dispatch",PlanChecks.IndependentDispatch);
 Check("360-step staged preview, grouped verification, cancellation and selective undo",PlanChecks.Multi);
 Check("Interrupted uploads can be found, resumed and protected from stale cancellation",PlanChecks.UploadRecovery);
 Check("Cancellation and revocation immediately distinguish unsent work from in-flight changes",PlanChecks.CancellationReadback);
