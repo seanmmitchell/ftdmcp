@@ -55,6 +55,7 @@ Check("assembly moves, stamps and safety",AssemblyChecks.Run);
 Check("orthographic rendering, fairing and orientation",GeometryChecks.Verify);
 Check("native batch conflicts, safe undo, actor scope and stale previews", LiveChecks.Collaboration);
 Check("Receipt coalescing, proposal history and MCP diagnostics", ClientReliabilityChecks.Verify);
+Check("Rejected single and multipart previews preserve undo history",PlanChecks.RejectedPreviewHistory);
 Check("360-step staged preview, grouped verification, cancellation and selective undo",PlanChecks.Multi);
 Check("Interrupted uploads can be found, resumed and protected from stale cancellation",PlanChecks.UploadRecovery);
 Check("Cancellation and revocation immediately distinguish unsent work from in-flight changes",PlanChecks.CancellationReadback);
@@ -68,6 +69,7 @@ Check("A live undo conflict preserves its support chain and allows independent r
 Check("Adaptive rules require approved, verified work and respect revocation",PlanChecks.AdaptiveApproval);
 Check("Mixed edits and their undo require complete approval before claiming work",PlanChecks.MixedApproval);
 Check("Large undo previews page across the full selection without reserving work",PlanChecks.UndoPages);
+Check("Full and selective undo stay available near the plan memory limit",PlanChecks.UndoAtCapacity);
 Check("Preview timeouts retain local and guest operation IDs",EngineeringChecks.PreviewTimeouts);
 Check("Review polling keeps approvals, pending work and engineering advice scoped to one live copy",PlanChecks.ShipScope);
 Check("Slow material checks yield and resume without starving eligible steps",PlanChecks.MaterialBudget);
@@ -78,7 +80,7 @@ Check("guest proposals need a separate, single-use host decision",LiveChecks.Pro
 
 Check("stock and resized hulls have connected shells, sealed interiors and free mounts",
     () => FleetChecks.Verify(Catalog.Designs.ToArray()));
-Check("stock and resized builds have clear walking routes, engine bays and supported propulsion",
+Check("stock, enlarged and narrow builds have clear walking routes, engine bays and supported propulsion",
     () => OutfitChecks.Verify(Catalog.Designs.ToArray()));
 Check("installer refuses an open game and backs up a previous mod on an isolated player folder", () =>
 {

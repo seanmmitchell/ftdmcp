@@ -72,6 +72,13 @@ public static class VesselChecks
         trial.Start("compare");
         for (int i=0;i<=20;i++) trial.Observe(11+i*.5,2,new VesselSample { Roll=6, Pitch=-6, Draft=2 });
         Require(trial.Matched && trial.Comparison is { SteadyList:true,SteadyTrim:true } && trial.Delta != null,"matched trial");
+        var reference = trial.Baseline;
+        trial.Start("read");
+        Require(trial.Comparison?.RollMean == 6,"polling preserves the completed comparison");
+        trial.Start("compare");
+        Require(trial.Baseline == reference && trial.Comparison == null && trial.Delta == null,"fresh comparison retains only the baseline");
+        for (int i=0;i<=20;i++) trial.Observe(22+i*.5,2,new VesselSample { Roll=1 });
+        Require(trial.Matched && trial.Comparison?.RollMean == 1,"repeat trial on an unchanged vessel");
         trial.ClearWindow();
         Require(trial.Window().Samples==0 && trial.Baseline!=null && !trial.Matched,"configuration invalidates comparison");
         trial.Observe(21.5,2,new VesselSample());
@@ -81,5 +88,11 @@ public static class VesselChecks
         Require(!trial.Matched && trial.Delta == null && VesselTrial.Advice(trial.Window()).Contains("leak"),"mismatched trial or flooding");
         trial.Start("reset");
         Require(trial.Baseline == null && trial.Window().Samples == 0,"trial reset");
+        trial.Start("baseline");
+        for (int i=0;i<20;i++) trial.Observe(33+i*.5,3,new VesselSample { Roll=4 });
+        trial.Start("baseline");
+        Require(trial.Baseline == null && trial.Window().Samples == 0,"restart a completed baseline");
+        for (int i=0;i<20;i++) trial.Observe(43+i*.5,3,new VesselSample { Roll=2 });
+        Require(trial.Baseline?.RollMean == 2,"replacement baseline uses fresh samples");
     }
 }

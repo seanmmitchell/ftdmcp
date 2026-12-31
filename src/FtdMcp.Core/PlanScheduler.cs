@@ -38,7 +38,7 @@ public sealed partial class LiveEdits
                 continue;
             }
             long began=Stopwatch.GetTimestamp();
-            bool completed=false;
+            bool completed=false,saved=false;
             try
             {
                 bool changed=b.CancellationDirty;
@@ -49,6 +49,7 @@ public sealed partial class LiveEdits
                 bool waiting=b.Receipt.Steps.Any(Waiting);
                 completed=!waiting;
                 if (changed || !waiting) Persist(b);
+                saved=completed;
                 if (waiting) queue.Enqueue(b);
                 else if (!b.Activated && !b.Cancelled && b.Policy!=null && b.Receipt.Status=="verified" &&
                     grants.Contains(b.Ship) && port.Denied(b.Ship)==null && port is IAdaptivePort adaptive)
@@ -63,9 +64,10 @@ public sealed partial class LiveEdits
                 foreach (var s in b.Receipt.Steps.Where(Waiting))
                     Set(s,Unsent(s)?"cancelled":"unknown","Stopped. "+ex.Message);
                 b.Receipt.Status="unknown";
-                try { journal.Save(Snapshot(b.Receipt)); } catch { /* Durable reservation prevents replay. */ }
+                try { journal.Save(Snapshot(b.Receipt)); saved=true; } catch { /* Durable reservation prevents replay. */ }
             }
             finally { b.Timing?.Record(began,port,completed); }
+            if (completed && b.OriginalKeys!=null) FinishUndo(b,saved);
         }
         if (elapsed.ElapsedMilliseconds<milliseconds && drafts.Count!=0)
         {

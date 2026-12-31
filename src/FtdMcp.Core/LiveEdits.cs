@@ -579,7 +579,8 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         var source=selected??r.Operations;
         if (source==null || source.Length==0 || (source.Length>256 && (r.Action!="preview_edit" || r.Requester!=null || r.RequestHost)))
             throw new ArgumentException("Use a local reviewed preview for plans above 256 steps.");
-        var allocation=Admit(source);
+        var allocation=source.Sum(CostOf);
+        var retire=Retirements(allocation,source.Length);
         // Isolate the reviewed work from mutable requests and retries, including nested settings.
         var ops=CopyOperations(source);
         if (r.Budget is double limit && !ValidCost(limit)) throw new ArgumentException("Use a finite nonnegative budget.");
@@ -614,6 +615,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         b.Order=Order(b);
         // Keep the common two-step case synchronous, amortize larger inspections.
         Preflight(b,ops.Length<=8 ? int.MaxValue : LiveOptions.Current.FrameBudgetMs);
+        foreach (var old in retire) Release(old);
         return b;
     }
 

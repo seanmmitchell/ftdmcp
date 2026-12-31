@@ -294,7 +294,20 @@ public sealed partial class ReceiptStore
                 output.Write(bytes, 0, bytes.Length);
                 output.Flush(true);
             }
-            if (create) File.Move(temp, path);
+            if (create)
+            {
+                // Unix File.Move can check for absence and then rename over a competing
+                // claim. Serialize just publication across stores and processes.
+                using var claim = new Mutex(false, "FtdMcp.Receipt." + Path.GetFileName(path));
+                try { claim.WaitOne(); }
+                catch (AbandonedMutexException) { /* The new owner must check the file. */ }
+                try
+                {
+                    if (File.Exists(path)) return false;
+                    File.Move(temp, path);
+                }
+                finally { claim.ReleaseMutex(); }
+            }
             else File.Replace(temp, path, null);
             RecordWrite(start,bytes.Length,false);
             return true;
