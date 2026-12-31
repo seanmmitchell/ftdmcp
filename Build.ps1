@@ -40,7 +40,9 @@ try {
     $publishArgs = @(
         'publish', 'src/FtdMcp.Host', '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
         '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
-        '-p:EnableCompressionInSingleFile=true', '-p:SatelliteResourceLanguages=en',
+        # Compress the distribution ZIP only. Embedded compression makes every
+        # relay unpack managed assemblies into private memory at startup.
+        '-p:EnableCompressionInSingleFile=false', '-p:SatelliteResourceLanguages=en',
         '-p:DebugType=None', '-o', $stage
     )
     & dotnet @publishArgs

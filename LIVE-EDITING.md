@@ -13,6 +13,10 @@ Use the matching 0.7.0 mod and companion. Version 0.7 uses live protocol 7. The 
 
 Pass `Suggested` as `operations` to `preview_edit` on the same ship. Keep the returned `PreviewId` and `Receipt.OperationId`. When the receipt says `preparing`, poll `verify_edit` using that operation ID. Inspect each step, its status, affected grid and cell, material cost and reversibility. Valid independent steps can proceed when others fail. Use `dependsOn` for true prerequisites.
 
+A local live edit preview expires after 30 minutes without review. The timer starts when preparation finishes. Reading the preview with `verify_edit` or repeating its matching preview request renews it. Once expired, inspect the ship again and review a fresh preview before applying. Expiry leaves submitted edits, receipts, undo history and session approval intact. Guest proposals and incomplete uploads keep their own time limits.
+
+Set `PreviewIdleMinutes` in `%LOCALAPPDATA%\FtdMcp\ftdmcp.json` to 1–1440 minutes or 0 to disable expiry. Restart the game to reload the setting. Check `edit_status` for the effective value.
+
 After the player grants session approval in chat, use `apply_edit` with the same IDs. The example assumes the player approved modifying existing work.
 
 ```json

@@ -89,7 +89,10 @@ internal static class SharedHost
         // background thread so worker failure also ends this connection promptly.
         var input=Task.Run(()=>Console.OpenStandardInput().CopyToAsync(pipe,16384));
         var output=pipe.CopyToAsync(Console.OpenStandardOutput(),16384);
-        await await Task.WhenAny(input,output);
+        var completed=await Task.WhenAny(input,output);
+        await completed;
+        if (completed==output)
+            throw new IOException("Shared worker disconnected. Reconnect and verify any outstanding operation before retrying.");
     }
 
     private static async Task Listen(string name,bool demo,TimeSpan idle)
@@ -127,13 +130,15 @@ internal static class SharedHost
     private static async Task Serve(NamedPipeServerStream pipe,McpServerOptions options,IServiceProvider services)
     {
         using (pipe)
-        try
         {
-            await pipe.WriteAsync(BitConverter.GetBytes(Environment.ProcessId));
-            await using var transport=new StreamServerTransport(pipe,pipe);
-            await using var server=McpServer.Create(transport,options,serviceProvider:services);
-            await server.RunAsync();
+            try
+            {
+                await pipe.WriteAsync(BitConverter.GetBytes(Environment.ProcessId));
+                await using var transport=new StreamServerTransport(pipe,pipe);
+                await using var server=McpServer.Create(transport,options,serviceProvider:services);
+                await server.RunAsync();
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException) { }
         }
-        catch (Exception ex) when (ex is IOException or OperationCanceledException) { }
     }
 }

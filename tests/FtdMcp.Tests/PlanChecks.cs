@@ -108,6 +108,7 @@ internal static class PlanChecks
         {
             using var m=new MemoryStream();
             Wire.Write(m,r);
+            Must(m.Length==Wire.PacketSize(r),"size probe disagrees with framed request");
             Must(m.Length<1048576,"transport exceeded");
             m.Position=0;
             return engine.Execute(Wire.Read<Request>(m));
@@ -677,9 +678,11 @@ internal static class PlanChecks
         var path=Path.GetTempFileName();
         try
         {
-            File.WriteAllText(path,"{\"FrameBudgetMs\":4,\"PageSize\":16}");
+            File.WriteAllText(path,"{\"FrameBudgetMs\":4,\"PageSize\":16,\"PreviewIdleMinutes\":0}");
             var cfg=LiveOptions.Load(path);
-            Must(cfg is {FrameBudgetMs:4,PageSize:16,MaxGroup:32,Warning:null},cfg.Warning??"options");
+            Must(cfg is {FrameBudgetMs:4,PageSize:16,MaxGroup:32,PreviewIdleMinutes:0,Warning:null},cfg.Warning??"options");
+            File.WriteAllText(path,"{\"PreviewIdleMinutes\":1441}");
+            Must(LiveOptions.Load(path) is {Warning:not null,PreviewIdleMinutes:30},"invalid preview timeout");
             File.WriteAllText(path,"{\"FrameBudgetMs\":999}");
             Must(LiveOptions.Load(path).Warning!=null,"invalid budget");
         }
