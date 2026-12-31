@@ -37,6 +37,9 @@ public sealed class BuildInfo
 
 public sealed partial class Reply
 {
+    // Local transport evidence, independent of how much the peer knows about diagnostics.
+    [System.Runtime.Serialization.IgnoreDataMember]
+    public bool? BridgeReachable { get; set; }
     public BuildInfo? ModInfo { get; set; }
     public bool? DesignerAvailable { get; set; }
 }

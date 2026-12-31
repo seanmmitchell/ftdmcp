@@ -29,8 +29,9 @@ internal static class StartupChecks
         public Reply Send(Request request)
         {
             Require(request.Action == "startup" && request.Protocol == LiveEdits.Protocol, "Unexpected bridge call");
-            int state = step++ % 6;
+            int state = step++ % 8;
             if (state == 0) return offline.Send(request);
+            if (state == 5) return Reply.Success("private-player");
             var game = new DemoDesigner(new DemoBoard(), "private-player") { Active = state != 1 };
             var reply = new EditSession(game).Execute(request);
             reply.Target = reply.Message = reply.Marker = "private-player";
@@ -39,6 +40,7 @@ internal static class StartupChecks
             if (state == 2) reply.ModInfo!.PresetCount++;
             if (state == 3) reply.ModInfo!.CatalogRevision = new string('a', 64);
             if (state == 4) reply.ModInfo!.BuildRevision = new string('b', 64);
+            if (state == 6) reply.Ok = false;
             return reply;
         }
     }
@@ -80,6 +82,21 @@ internal static class StartupChecks
         var mismatch = new BuilderTools(new FixedBridge(old)).CheckStartup().StructuredContent!.Value;
         Require(mismatch.GetProperty("status").GetString() == "incompatible" &&
             !mismatch.GetProperty("matched").GetBoolean(), "Protocol mismatch hidden by missing metadata");
+
+        var rejected = session.Execute(new Request { Action="edit_status", Protocol=LiveEdits.Protocol-1 });
+        Require(!rejected.Ok && rejected.Protocol == LiveEdits.Protocol,
+            "Protocol rejection omitted the actual mod protocol");
+        var peer = session.Execute(Probe());
+        peer.Protocol--;
+        var text = new BuilderTools(new FixedBridge(peer)).EditStatus();
+        var status = ClientContract.Report("edit_status", new CallToolResult {
+            Content = [new TextContentBlock { Text=text }]
+        });
+        var compatibility = status.StructuredContent!.Value.GetProperty("compatibility");
+        Require(status.IsError == true && compatibility.GetProperty("status").GetString() == "incompatible" &&
+            compatibility.GetProperty("modProtocol").GetInt32() == peer.Protocol &&
+            compatibility.GetProperty("modFingerprint").GetString() == peer.ModInfo!.Fingerprint,
+            "edit_status lost the responding mod on a protocol mismatch");
     }
 
     private sealed class FixedBridge(Reply reply) : IBuilder
@@ -106,7 +123,7 @@ internal static class StartupChecks
         Require(tools.Single(t=>t.Name=="list_schematics").Description?.StartsWith($"List {Catalog.Designs.Count} ") == true,
             "Wrong discovery count");
         foreach (var expected in new[] { "bridge_unreachable", "designer_unavailable", "incompatible",
-                     "incompatible", "incompatible", "ready" })
+                     "incompatible", "incompatible", "unverified", "unverified", "ready" })
         {
             var result = await client.CallToolAsync("startup_check", cancellationToken:ct);
             var report = result.StructuredContent!.Value;
@@ -116,6 +133,8 @@ internal static class StartupChecks
                 "Sensitive data or conflicting startup reports");
             Require(report.GetProperty("status").GetString() == expected &&
                 !string.IsNullOrWhiteSpace(report.GetProperty("nextAction").GetString()), "Expected " + expected);
+            Require(report.GetProperty("bridgeReachable").GetBoolean() == (expected != "bridge_unreachable"),
+                "Response availability confused with verification");
             if (expected == "bridge_unreachable")
             {
                 foreach (var key in new[] { "modBuild", "modProtocol", "modFingerprint", "modCatalogRevision",
@@ -168,6 +187,10 @@ internal static class StartupChecks
         fleet.RemoveAt(fleet.Count-1);
         Verify(fleet.ToJsonString(), fleet.Count);
         Verify("{broken", null);
+        // A valid hull with no propulsion mapping used to pass discovery but
+        // throw when list_schematics tried to compute its propeller count.
+        fleet[0]!["class"] = "unsupported";
+        Verify(fleet.ToJsonString(), null);
 
         void Verify(string json, int? count)
         {

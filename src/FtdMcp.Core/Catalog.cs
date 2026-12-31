@@ -17,7 +17,10 @@ public static class Catalog
         {
             if (d == null || string.IsNullOrWhiteSpace(d.Id) || !ids.Add(d.Id))
                 throw new InvalidDataException("Invalid or duplicate preset ID.");
+            if (string.IsNullOrWhiteSpace(d.Name)) throw new InvalidDataException("Missing preset name.");
             FleetBuilder.Validate(d);
+            // Listing also requires a known vessel class, independent of hull geometry.
+            _ = Propulsion.PropellerCount(d);
         }
         return (designs, revision);
     });

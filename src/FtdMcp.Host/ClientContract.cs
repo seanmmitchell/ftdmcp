@@ -277,6 +277,8 @@ public static class ClientContract
         if (tool is "inspect_construct" or "edit_status")
         {
             var diagnostics=Startup.Describe(new Reply {
+                Ok=!failed,
+                BridgeReachable=data.TryGetProperty("BridgeReachable",out var reached)?reached.Deserialize<bool?>():null,
                 ModVersion=data.TryGetProperty("ModVersion",out var v)?v.GetString():null,
                 ModBuild=data.TryGetProperty("ModBuild",out var b)?b.GetString():null,
                 Protocol=data.TryGetProperty("Protocol",out var protocol)?protocol.GetInt32():0,

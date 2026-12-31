@@ -23,8 +23,8 @@ Call `startup_check` with no arguments after connecting. It validates the local 
 | --- | --- |
 | `catalog_error` | Restart the companion from a fresh package folder and reconnect. Reinstall the package if the error persists. |
 | `bridge_unreachable` | Start the game with the mod enabled. You can still use `list_schematics` and `review_ship` offline. |
-| `unverified` | A peer lacks enough information to establish a match. Update the companion and reinstall its mod with the game closed. |
-| `incompatible` | Close the game, install the mod from the intended companion package and restart both processes. |
+| `unverified` | The mod replied but omitted information or rejected the check. Retry after loading finishes. If build details are missing, update the companion and reinstall its mod with the game closed. |
+| `incompatible` | Close the game, extract the intended package into a fresh folder and run `Install-Mod.cmd` there. The installer reuses an existing compiled mod in the package folder. Restart both processes and reconnect MCP. |
 | `designer_unavailable` | Open Neter Designer and join a team, then repeat the check. |
 | `ready` | Inspect the live target before previewing. In `mode: demo`, the responding peer is simulated. |
 

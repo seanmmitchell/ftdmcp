@@ -374,7 +374,7 @@ Check("loopback bridge with two clients and a real main-thread queue", () =>
             var reply = agent.Send(draft);
             Require(reply.Ok, reply.Message);
             var startup = agent.Send(new Request { Action = "startup", Protocol = LiveEdits.Protocol - 1 });
-            Require(startup.Ok && startup.Protocol == LiveEdits.Protocol && startup.DesignerAvailable == true &&
+            Require(startup.Ok && startup.BridgeReachable == true && startup.Protocol == LiveEdits.Protocol && startup.DesignerAvailable == true &&
                 startup.ModInfo?.PresetCount == Catalog.Designs.Count && startup.Target == null && startup.PreviewId == null);
             var current = terminal.Send(Commands.Parse("inspect"));
             Require(current.PreviewId == reply.PreviewId && current.PreviewId != null);

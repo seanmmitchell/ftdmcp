@@ -21,7 +21,7 @@ public sealed partial class BuilderTools
             // A broken bridge dependency must not hide the local catalog diagnosis.
             reply = Reply.Fail("Bridge unavailable.");
         }
-        var report = Startup.Describe(reply);
+        var report = Startup.Describe(reply, probeRejected: !reply.Ok);
         report["mode"] = bridge is DemoClient ? "demo" : "game";
         if (bridge is DemoClient && report["status"]!.GetValue<string>() == "ready")
             report["nextAction"] = "The offline demo is ready. Start without --demo to check the game.";
@@ -44,7 +44,7 @@ internal static class Startup
     private static string? Hex(string? value, int size) =>
         value?.Length == size && value.All(char.IsAsciiHexDigit) ? value.ToLowerInvariant() : null;
 
-    internal static JsonObject Describe(Reply reply)
+    internal static JsonObject Describe(Reply reply, bool probeRejected = false)
     {
         var info = reply.ModInfo;
         string? version = Label(reply.ModVersion);
@@ -54,7 +54,7 @@ internal static class Startup
         var revision = Hex(info?.BuildRevision, 64);
         var catalog = Hex(info?.CatalogRevision, 64);
         int? count = info?.PresetCount > 0 ? info.PresetCount : null;
-        bool reached = info != null || protocol != null || version != null || build != null;
+        bool reached = reply.BridgeReachable ?? (reply.Ok || info != null || protocol != null || version != null || build != null);
         // Three-valued AND preserves unknowns unless a known difference rules out a match.
         static bool? Same(object? a, object? b) => a == null || b == null ? null : a.Equals(b);
         bool? matched = Same(version, LiveOptions.Version) & Same(build, LiveOptions.BuildId) &
@@ -62,7 +62,7 @@ internal static class Startup
             Same(catalog, Local.CatalogRevision) & Same(count, Local.PresetCount);
         if (matched == true && fingerprint == null) matched = null;
 
-        var (status, action) = Diagnose(reached, matched, reply.DesignerAvailable);
+        var (status, action) = Diagnose(reached, matched, reply.DesignerAvailable, probeRejected);
         return new JsonObject {
             ["status"] = status, ["nextAction"] = action, ["advertisedTools"] = ClientContract.ToolCount,
             ["companionVersion"] = LiveOptions.Version, ["companionBuild"] = LiveOptions.BuildId,
@@ -76,17 +76,19 @@ internal static class Startup
         };
     }
 
-    private static (string Status, string Action) Diagnose(bool reached, bool? matched, bool? designer)
+    private static (string Status, string Action) Diagnose(bool reached, bool? matched, bool? designer, bool probeRejected)
     {
         if (Local.PresetCount == null) return ("catalog_error", CatalogRecovery);
         if (!reached)
             return ("bridge_unreachable", "Start the game with the mod enabled and retry startup_check. Local preset listing and review remain available.");
         if (matched == false)
-            return ("incompatible", "Close the game, install the mod from this companion's package, restart both processes and reconnect MCP.");
+            return ("incompatible", "Close the game, extract the intended companion into a fresh folder and run Install-Mod.cmd there. Restart both processes and reconnect MCP.");
         if (matched == null || designer == null)
             return ("unverified", "Install a matching companion and mod with startup diagnostics, restart both and reconnect MCP.");
         if (!designer.Value)
             return ("designer_unavailable", "Open Neter Designer, join a team and retry startup_check.");
+        if (probeRejected)
+            return ("unverified", "The mod rejected the startup check. Retry startup_check after the game has finished loading.");
         return ("ready", "Use list_schematics or review_ship. Run inspect_construct before a live preview.");
     }
 }

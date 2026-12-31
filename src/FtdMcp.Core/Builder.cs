@@ -145,6 +145,8 @@ public sealed class EditSession(IDesigner game)
         result.ModBuild=LiveOptions.BuildId;
         if (request.Action is "startup" or "inspect" or "edit_status")
         {
+            // Include the actual protocol even on early rejection of a different one.
+            result.Protocol = LiveEdits.Protocol;
             result.ModInfo = build.Value.Copy();
             result.DesignerAvailable = game.DesignerAvailable;
         }
@@ -157,8 +159,7 @@ public sealed class EditSession(IDesigner game)
             return Reply.Fail("Invalid request ID.");
         // Before target checks, preview refresh, edit routing and history. Even an
         // incompatible companion needs the actual protocol and build to diagnose it.
-        if (request.Action == "startup")
-            return new Reply { Ok = true, Protocol = LiveEdits.Protocol };
+        if (request.Action == "startup") return new Reply { Ok = true };
         if (LiveEdits.IsLive(request.Action))
         {
             if (request.Expires!=0 && request.Expires<DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
