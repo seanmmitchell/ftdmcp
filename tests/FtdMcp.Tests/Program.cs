@@ -60,6 +60,7 @@ Check("360-step staged preview, grouped verification, cancellation and selective
 Check("Interrupted uploads can be found, resumed and protected from stale cancellation",PlanChecks.UploadRecovery);
 Check("Cancellation and revocation immediately distinguish unsent work from in-flight changes",PlanChecks.CancellationReadback);
 Check("Material retries preserve priority without rescanning unfunded steps after every dispatch",PlanChecks.MaterialRescan);
+Check("A fresh readback can disagree with a recorded success without changing history",LiveChecks.ChangedReadback);
 Check("Default compact receipts, active readback, stable exception paging and replay protection",LiveChecks.DetailViews);
 Check("Guest summaries retain full totals and mixed unknown outcomes warn against replay",ClientReliabilityChecks.GuestResults);
 Check("Recovery evidence after reconnect, cursors and effective settings",PlanChecks.Repair);
@@ -500,6 +501,11 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         Require(badFilter.GetProperty("isError").GetBoolean() &&
             badFilter.GetProperty("content")[0].GetProperty("text").GetString()!.Contains("Unsupported selection filter"),
             "unsupported filter dropped silently");
+        var broad=Rpc("tools/call",new { name="preview_edit",arguments=new { shipId="s",
+            remove=new { selectionId="sel",exclude=new[] { "missing filter step" } }}});
+        Require(broad.GetProperty("isError").GetBoolean() &&
+            broad.GetProperty("content")[0].GetProperty("text").GetString()!.Contains("Unsupported edit selector"),
+            "unexpected preview constraint was ignored");
         var rejected=Rpc("tools/call",new {name="preview_edit",arguments=new {shipId="none"}});
         Require(rejected.GetProperty("isError").GetBoolean(),"A rejected tool call must set MCP isError.");
         var stats=Call("edit_status",new {});

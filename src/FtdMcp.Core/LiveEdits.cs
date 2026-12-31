@@ -308,7 +308,12 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
             try
             {
                 var check=port.Read(new Request { Action="check_weapons", ShipId=batch.Ship, Operations=planned, Plan="preview" });
-                if (check.Ok) reply.DataJson=check.DataJson;
+                if (check.Ok)
+                {
+                    reply.DataJson=check.DataJson;
+                    // Keep the finding count and provisional status even when rows are omitted.
+                    if (check.DataJson!=null) reply.Message+=" "+check.Message;
+                }
                 else reply.Message+=" Weapon check unavailable. "+check.Message;
             }
             catch (Exception e) { reply.Message+=" Weapon check unavailable. "+e.Message; }
@@ -361,6 +366,10 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
                         }
                         catch (Exception e) { step.CurrentStatus="unknown"; step.CurrentMessage=e.Message; }
                     }
+                    // Current observations belong to this page only. Leave durable counts intact.
+                    if (steps.Any(s=>s.CurrentStatus!=null &&
+                        (s.CurrentStatus!=s.Status || s.CurrentStatus is not ("verified" or "reversed"))))
+                        reply.Message=reply.Message.TrimEnd('.')+". Live readback differs or is incomplete. Inspect CurrentStatus and reconcile before proceeding. Do not replay.";
                 }
                 return reply;
             }

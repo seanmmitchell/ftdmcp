@@ -154,6 +154,11 @@ internal static class SelectionChecks
         var single=Region("summary");
         single.Max=[3,0,0];
         Require(Read(single).Selection?.Count==1,"single");
+        single.Detail="auto";
+        single.Revision="unknown";
+        Require(Rejected(single),"unknown revision silently widened a small delta to a full search");
+        single.Detail="summary";
+        single.Revision=null;
         single.Query="absent";
         Require(Read(single).Selection?.Count==0,"empty");
         var clipped=Region("summary");
@@ -204,12 +209,19 @@ internal static class SelectionChecks
         Require(Rejected(Inspect(old)),"reset");
         var snapshot=Read(new Request {Action="restore_design",Plan="capture",ConfirmSnapshot=true});
         using var design=JsonDocument.Parse(snapshot.DataJson!);
+        var live=Region("summary");
+        live.Min=[4,0,0];
+        live.Max=[7,0,0];
+        var beforeDamage=Read(live).Selection!.SelectionId;
         fixture.GetMethod("Damage")!.Invoke(null,[ship]);
         var damage=Read(new Request {Action="inspect_damage",Detail="summary",Grid="main",
             SnapshotId=design.RootElement.GetProperty("SnapshotId").GetString()});
         Require(damage.Selection is { Count:3,Kind:"mixed" } && damage.Selection.ByKind["destroyed"]==1 &&
             damage.Selection.ByKind["missing"]==1 && damage.Selection.ByKind["blockRoot"]==1,"typed damage "+JsonSerializer.Serialize(damage.Selection));
         Require(Read(Refine(damage.Selection!.SelectionId,new(){Kind="blockRoot"})).Selection?.Count==1,"damage kind");
+        var destroyed=Read(Refine(damage.Selection.SelectionId,new(){Kind="destroyed"})).Selection!.SelectionId;
+        foreach (var mode in new[] { "union","intersection","subtract" })
+            Require(Rejected(Combine(beforeDamage,destroyed,mode)),"same root counted as both destroyed and live for "+mode);
         Require(!engine.Execute(Preview(new(){SelectionId=damage.Selection.SelectionId,WithBlock="Alloy Beam"},"loss")).Ok,
             "missing targets allowed");
     }

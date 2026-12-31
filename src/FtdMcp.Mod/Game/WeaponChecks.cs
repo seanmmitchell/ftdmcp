@@ -195,7 +195,10 @@ internal sealed partial class VesselInspector
         bool stable=networks.TryGetValue(ship,out var last) && last.stamp==stamp;
         if (!stable) networks[ship]=(stamp,Time.time);
         stable &= Time.time-last.time>=.5f;
-        return Data("Conservative full-yaw cell sweep and face checks. Overlay predicts geometry only. Repeat after 0.5 game seconds for stable native links.",
+        string message=request.Plan=="preview"
+            ? $"Weapon forecast reports {count} finding(s). "+(stable?"Stable observations.":"Native links are provisional.")
+            : "Conservative full-yaw cell sweep and face checks. Overlay predicts geometry only. Repeat after 0.5 game seconds for stable native links.";
+        return Data(message,
             new { TurretsChecked=traverses,Guns=guns.Count,MissileControllers=banks.Count,ProposedSteps=operations.Length,
                 NetworkStatus=stable ? "stable observations" : "provisional",TotalFindings=count,Findings=issues },Next(request.Offset,count));
     }

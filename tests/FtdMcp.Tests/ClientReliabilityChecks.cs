@@ -6,6 +6,10 @@ using ModelContextProtocol.Protocol;
 
 internal static class ClientReliabilityChecks
 {
+    public static JsonElement Report(Reply page) =>
+        ClientContract.Report("verify_edit",new CallToolResult { Content=[
+            new TextContentBlock { Text=JsonSerializer.Serialize(page) }] }).StructuredContent!.Value;
+
     public static void GuestResults()
     {
         var host=new EditReceipt { OperationId="guest-plan",ShipId="live",Status="partial",
@@ -17,9 +21,7 @@ internal static class ClientReliabilityChecks
         guest.Steps[0].Message="client copy";
         Require(host.Steps[2].Message=="" && LiveEdits.GuestPage(host,false,0).Steps.Length==3,
             "a poll changed the cached proposal");
-        var result=ClientContract.Report("verify_edit",new CallToolResult { Content=[
-            new TextContentBlock { Text=JsonSerializer.Serialize(new Reply {Ok=true,Receipt=guest}) }] });
-        var report=result.StructuredContent!.Value;
+        var report=Report(new Reply {Ok=true,Receipt=guest});
         Require(!report.GetProperty("safeToReplay").GetBoolean() && report.GetProperty("operationId").GetString()=="guest-plan" &&
             report.GetProperty("nextAction").GetString()!.Contains("reconcile"),"unknown work hidden by a partial result");
     }

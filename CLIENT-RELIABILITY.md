@@ -76,15 +76,17 @@ Wait for `preview` and inspect the results before applying. If the job has alrea
 
 ## Read completed edits
 
-Use `Receipt.Counts` and `Receipt.Total` for plan totals. For completed live edits pass `summary: false` to `verify_edit`, then follow `NextOffset` until absent. The game checks and returns at most 16 roots per page. Each page includes its own `Receipt.Offset`. Earlier previews and archived receipts may have larger pages.
+Use `Receipt.Counts` and `Receipt.Total` for recorded plan totals. Structured `readbackCounts` covers only the fresh checks on this page. If those checks disagree with the receipt or are incomplete, inspect `CurrentStatus` and `CurrentMessage` before proceeding. A fresh reading preserves the historical outcome. Never replay an uncertain edit.
+
+For completed live edits pass `summary: false` to `verify_edit`, then follow `NextOffset` until absent. The game checks and returns at most 16 roots per page. Each page includes its own `Receipt.Offset`. Earlier previews and archived receipts may have larger pages.
 
 For a large undo estimate, call `undo_edit` again with the same IDs, selection and `previewOnly: true`. Set `offset` to the previous `NextOffset`. Each call rechecks eligibility. Omit both `offset` and `previewOnly` when executing the undo. A reviewed plan that changes existing work requires `editApproved: true` before any step runs. If this flag was missing, the same preview remains available for approval.
 
 ## Page large regions
 
-On the first `inspect_region` call, omit `pageToken`. If the response includes `NextOffset`, copy it to `offset` and pass `Data.PageToken`. Keep the same ship, grid, bounds, filter and original revision until the last page. The token fixes the order of the initial result. Each subsequent page verifies the requested roots again. This avoids a full volume scan for every page.
+For explicit region pages use `detail="full"` from the first `inspect_region` call and omit `pageToken`. If the response includes `NextOffset`, copy it to `offset` and pass `Data.PageToken`. Keep the same ship, grid, bounds, filter and original revision until the last page. The token fixes the order of the initial result. Each subsequent page verifies the requested roots again. This avoids a full volume scan for every page.
 
-When the selection expires or changes, restart at offset zero without a page token. A later manual edit outside the current page can leave the initial totals unchanged in that result. Use the returned `Data.Revision` for a subsequent change scan. Neither the page token nor a cached result authorizes edits.
+When the selection expires or changes, restart at offset zero without a page token. A later manual edit outside the current page can leave the initial totals unchanged in that result. For a subsequent change scan pass the returned `Data.Revision` or `Selection.Revision`. Selection reads and automatic scans reject an unavailable revision. Omit it to start a new search. Neither the page token nor a cached result authorizes edits.
 
 ## Approve a plan with F8
 

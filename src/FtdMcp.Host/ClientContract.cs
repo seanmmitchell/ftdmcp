@@ -22,23 +22,34 @@ public static class ClientContract
             filters.AddCallToolFilter(next=>async (context,ct)=>
             {
                 var call=context.Params;
-                if (call?.Name=="refine_selection" && call.Arguments!=null &&
-                    call.Arguments.TryGetValue("filter",out var filter) && filter.ValueKind==JsonValueKind.Object)
+                // Default binding ignores unknown JSON members. Reject misspelled constraints
+                // before a caller can accidentally select or preview a broader set.
+                if (call?.Arguments is { } args && call.Name is "refine_selection" or "preview_edit")
                 {
-                    // Default object binding ignores unknown JSON members. Never broaden a
-                    // selection because a client misspelled a constraint or exclusion.
-                    try { JsonSerializer.Deserialize<SelectionFilter>(filter,StrictFilters); }
+                    try
+                    {
+                        if (call.Name=="refine_selection")
+                        {
+                            if (args.TryGetValue("filter",out var filter)) filter.Deserialize<SelectionFilter>(StrictSelectors);
+                        }
+                        else
+                        {
+                            if (args.TryGetValue("remove",out var remove)) remove.Deserialize<RemovalSelection>(StrictSelectors);
+                            if (args.TryGetValue("replace",out var replace)) replace.Deserialize<ReplacementSelection>(StrictSelectors);
+                        }
+                    }
                     catch (JsonException)
                     {
+                        string field=call.Name=="refine_selection"?"selection filter":"edit selector";
                         return Report(call.Name,new CallToolResult { Content=[new TextContentBlock {
-                            Text=JsonSerializer.Serialize(Reply.Fail("Unsupported selection filter. Check field names and types in tools/list.")) }] });
+                            Text=JsonSerializer.Serialize(Reply.Fail("Unsupported "+field+". Check field names and types in tools/list.")) }] });
                     }
                 }
                 return Report(call?.Name??"",await next(context,ct));
             });
         });
 
-    private static readonly JsonSerializerOptions StrictFilters=new(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions StrictSelectors=new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
     };
@@ -257,7 +268,10 @@ public static class ClientContract
             summary["operationId"]=attempted.GetString();
         string? message=data.TryGetProperty("Message",out var msg)?msg.GetString():null;
         string? status=null;
-        bool unknownSteps=false;
+        bool unknownSteps=false,readbackConcern=false;
+        if (data.TryGetProperty("EngineeringWarnings",out var warnings) && warnings.ValueKind==JsonValueKind.Array &&
+            warnings.GetArrayLength()!=0)
+            summary["engineeringWarnings"]=JsonNode.Parse(warnings.GetRawText());
         if (data.TryGetProperty("Receipt",out var receipt) && receipt.ValueKind==JsonValueKind.Object)
         {
             if (receipt.TryGetProperty("Status",out var state)) status=state.GetString();
@@ -268,6 +282,20 @@ public static class ClientContract
             {
                 summary["counts"]=JsonNode.Parse(counts.GetRawText());
                 unknownSteps=counts.TryGetProperty("unknown",out var n) && n.GetInt32()>0;
+            }
+            if (receipt.TryGetProperty("Steps",out var rows) && rows.ValueKind==JsonValueKind.Array)
+            {
+                var observations=new Dictionary<string,int>();
+                foreach (var row in rows.EnumerateArray())
+                {
+                    if (!row.TryGetProperty("CurrentStatus",out var current) || current.ValueKind!=JsonValueKind.String) continue;
+                    var observed=current.GetString()!;
+                    observations[observed]=observations.GetValueOrDefault(observed)+1;
+                    if (observed is not ("verified" or "reversed") ||
+                        !row.TryGetProperty("Status",out var recorded) || observed!=recorded.GetString())
+                        readbackConcern=true;
+                }
+                if (observations.Count>0) summary["readbackCounts"]=JsonSerializer.SerializeToNode(observations);
             }
             if (receipt.TryGetProperty("Recoveries",out var recovered)) summary["recoveries"]=recovered.GetInt32();
         }
@@ -295,9 +323,9 @@ public static class ClientContract
             summary["parts"]=parts.GetInt32();
             summary["nextAction"]="Continue preview_edit with the same ID and unchanged parts, or cancel the upload. Do not apply yet.";
         }
-        else if (status is "pending" or "preparing" or "waiting_materials" or "unknown" or "partial" || failed || unknownSteps)
+        else if (status is "pending" or "preparing" or "waiting_materials" or "unknown" or "partial" || failed || unknownSteps || readbackConcern)
         {
-            bool uncertain=status=="unknown" || unknownSteps || message?.StartsWith("No reply",StringComparison.Ordinal)==true;
+            bool uncertain=status=="unknown" || unknownSteps || readbackConcern || message?.StartsWith("No reply",StringComparison.Ordinal)==true;
             summary["safeToReplay"]=false;
             summary["nextAction"]=uncertain ?
                 "Inspect the ship and reconcile the original operation ID. Do not replay uncertain work." :

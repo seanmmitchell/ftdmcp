@@ -53,10 +53,13 @@ internal sealed partial class VesselInspector
             return cached.Ok?InlinePage(cached,r,saved.Anchors.Count,Math.Min(size,saved.Anchors.Count-r.Offset)):cached;
         }
         var before=snapshots.FirstOrDefault(s=>s.Token==r.Revision && s.MatchesGrid(grid,key));
+        if (r.Revision!=null && before==null && r.Detail is "auto" or "summary" or "exceptions")
+            return Reply.Fail("Unknown region revision. Restart without revision.");
         var after=new Snapshot { Grid=new WeakReference<AllConstruct>(grid),Bounds=key };
         // Share neighbour state only within this synchronous read. The next request reads afresh.
         var states=new Dictionary<Block,string>();
-        var page=new List<object>(size);
+        // Defer settings and footprint expansion until we know the complete match count.
+        var page=new List<(Block block,string revision)>(size);
         var removed=new List<int[]>();
         var index=new RegionPage { Since=r.Revision, Delta=before!=null };
         bool InPage((int x,int y,int z) anchor)
@@ -80,7 +83,7 @@ internal sealed partial class VesselInspector
             string revision=NativeEditor.BlockRevision(block,states);
             after.Blocks[anchor]=revision;
             if (before!=null && before.Blocks.TryGetValue(anchor,out var prior) && revision==prior) continue;
-            if (InPage(anchor)) page.Add(BlockInfo(block,revision,states.TryGetValue(block,out var state)?state:null));
+            if (InPage(anchor)) page.Add((block,revision));
         }
         if (before!=null)
             foreach (var p in before.Blocks.Keys)
@@ -99,11 +102,12 @@ internal sealed partial class VesselInspector
         index.Occupied=occupied;
         index.Alive=grid.AllBasicsRestricted.GetNumberAliveBlocks();
         int count=index.Anchors.Count;
-        var result=compact?null:RegionResult(grid,index,r.Offset,size,lo,hi,volume,page,removed);
-        if (compact || r.Detail=="auto" && (count>size || OverLimit(result!)))
+        var result=compact || r.Detail=="auto" && count>size ? null :
+            RegionResult(grid,index,r.Offset,size,lo,hi,volume,page.Select(row=>BlockInfo(row.block,row.revision,
+                states.TryGetValue(row.block,out var state)?state:null)).ToList(),removed);
+        if (result==null || r.Detail=="auto" && OverLimit(result))
         {
             if (r.Offset!=0) return Reply.Fail("Start at offset 0 to create a selection.");
-            if (r.Revision!=null && before==null) return Reply.Fail("Unknown region revision. Restart without revision.");
             IEnumerable<Member> Capture()
             {
                 foreach (var p in index.Anchors)
@@ -116,7 +120,7 @@ internal sealed partial class VesselInspector
                     }
                     var b=grid.AllBasicsRestricted.GetBlockViaLocalPosition(cell);
                     if (b==null || b.LocalPosition!=cell) throw new ArgumentException("Region changed during selection. Refresh.");
-                    var member=CaptureMember(grid,b,r.Brief);
+                    var member=CaptureMember(grid,b,r.Brief,states.TryGetValue(b,out var state)?state:null);
                     member.Clipped=member.Cells.Any(c=>!Inside(c,lo,hi));
                     yield return member;
                 }
@@ -129,7 +133,7 @@ internal sealed partial class VesselInspector
             regionPages.Enqueue(index);
             while (regionPages.Count>12) regionPages.Dequeue();
         }
-        return InlinePage(result!,r,count,page.Count+removed.Count);
+        return InlinePage(result,r,count,page.Count+removed.Count);
     }
 
     private static Reply RefreshRegion()=>Reply.Fail("Region selection changed or expired. Restart at offset 0 without pageToken.");

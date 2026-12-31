@@ -31,13 +31,15 @@ internal sealed partial class VesselInspector
             counts.TryGetValue(key,out int count);
             counts[key]=count+1;
         }
+        bool fresh=r.Action is "inspect_region" or "inspect_damage";
         double mass=0;
         for (int i=0;i<info.Count;i++)
         {
             var m=set.Members[i];
             Count(info.ByKind,m.Kind);
             Count(info.ByMaterial,m.Material);
-            if (Protected(m,r.Brief)) info.Protected++;
+            bool isProtected=fresh?m.Protected:Protected(m,r.Brief);
+            if (isProtected) info.Protected++;
             if (m.Kind!="missing") info.OccupiedCells+=m.Cells.Length;
             if (m.Mass.HasValue) mass+=m.Mass.Value;
             if (set.Grid!="all")
@@ -51,7 +53,7 @@ internal sealed partial class VesselInspector
                     info.Min[2]=Math.Min(info.Min[2],cell.z); info.Max[2]=Math.Max(info.Max[2],cell.z);
                 }
             }
-            if (Problem(m,ship,r.Brief) is not string problem) continue;
+            if (Problem(m,ship,isProtected,fresh) is not string problem) continue;
             problems[i]=problem;
             exceptions.Add(i);
             Count(view.Reasons,problem);
@@ -157,7 +159,7 @@ internal sealed partial class VesselInspector
         foreach (var m in set.Members)
         {
             bool common=right.TryGetValue(m.Key,out var n);
-            if (common && (m.Revision!=n!.Revision || m.Item!=n.Item || m.Protected!=n.Protected || m.Loss!=n.Loss ||
+            if (common && (m.Kind!=n!.Kind || m.Revision!=n.Revision || m.Item!=n.Item || m.Protected!=n.Protected || m.Loss!=n.Loss ||
                 m.Clipped!=n.Clipped || m.Original!=null && (!m.Original.TryGetTarget(out var a) ||
                     !n.Original!.TryGetTarget(out var b) || !ReferenceEquals(a,b))))
                 return Reply.Fail("Conflicting member versions. Search again before combining.");

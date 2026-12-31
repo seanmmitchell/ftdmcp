@@ -23,7 +23,9 @@ internal sealed partial class VesselInspector
         public string? Revision,Loss;
         public WeakReference<Block>? Original;
         public WeakReference<AllConstruct> Parent=null!;
-        public (string,Vector3i,string) Key => (Grid,Anchor,Kind);
+        // A destroyed block and its former live version refer to the same physical root.
+        // A missing baseline entry can coexist with a replacement at that anchor.
+        public (string,Vector3i,bool) Key => (Grid,Anchor,Kind=="missing");
     }
 
     private sealed class Frozen
@@ -69,10 +71,10 @@ internal sealed partial class VesselInspector
         c.x>=min[0] && c.x<=max[0] && c.y>=min[1] && c.y<=max[1] && c.z>=min[2] && c.z<=max[2];
 
     private static bool Protected(Member m,DesignBrief? brief) => brief!=null &&
-        (brief.LockedDrives.Any(d=>d.At(m.Grid,Point(m.Anchor))) ||
+        (brief.LockedDrives.Any(d=>d.Grid==m.Grid && d.Cell[0]==m.Anchor.x && d.Cell[1]==m.Anchor.y && d.Cell[2]==m.Anchor.z) ||
         m.Grid=="main" && brief.ClearCells.Any(p=>m.Cells.Contains(new Vector3i(p[0],p[1],p[2]))));
 
-    private Member CaptureMember(AllConstruct grid,Block b,DesignBrief? brief)
+    private Member CaptureMember(AllConstruct grid,Block b,DesignBrief? brief,string? state=null)
     {
         if (b.LocalPositionsCount<1 || b.LocalPositionsCount>MaxCells)
             throw new ArgumentException("Unsupported block footprint. No selection created.");
@@ -83,7 +85,7 @@ internal sealed partial class VesselInspector
             Cells=b.LocalPositions.Take(b.LocalPositionsCount).ToArray(), Structural=item.ExtraSettings.StructuralComponent,
             Material=material>=0 && material<(int)BlockMaterial.NumberOfEntries ? ((BlockMaterial)material).ToString().ToLowerInvariant() : "unknown",
             Mass=item.Weight, Health=b.MaximumHealth>0?100.0*b.CurrentHealth/b.MaximumHealth:null,
-            Rotation=Quats.QuaternionToIndex(b.LocalRotation),Revision=b.IsAlive?NativeEditor.AssemblyRevision(b):null };
+            Rotation=Quats.QuaternionToIndex(b.LocalRotation),Revision=b.IsAlive?NativeEditor.AssemblyRevision(b,state):null };
         m.Protected=Protected(m,brief);
         return m;
     }
@@ -93,19 +95,26 @@ internal sealed partial class VesselInspector
             Name=baseline?.Name??"",Item=baseline?.Id??Guid.Empty,Rotation=baseline?.Rotation??0,
             Structural=baseline?.Structure??false };
 
-    private static string? Problem(Member m,MainConstruct ship,DesignBrief? brief)
+    private static string? Problem(Member m,MainConstruct ship,DesignBrief? brief) =>
+        Problem(m,ship,Protected(m,brief),false);
+
+    private static string? Problem(Member m,MainConstruct ship,bool isProtected,bool fresh)
     {
         if (m.Kind!="blockRoot") return m.Loss??m.Kind;
-        if (!m.Parent.TryGetTarget(out var grid) || grid.Destroyed ||
-            !(grid.IsMain?ReferenceEquals(grid,ship):ship.AllSubConstructsPerIndex.Any(g=>ReferenceEquals(grid,g) && GridId(g)==m.Grid)))
-            return "grid_unavailable";
-        var b=grid.AllBasicsRestricted.GetBlockViaLocalPosition(m.Anchor);
-        if (b==null || b.IsDeleted || !b.IsAlive || !m.Original!.TryGetTarget(out var original) || !ReferenceEquals(original,b))
-            return "stale";
-        if (b.item.ComponentId.Guid!=m.Item || NativeEditor.AssemblyRevision(b)!=m.Revision ||
-            m.Cells.Length!=b.LocalPositionsCount || !m.Cells.SequenceEqual(b.LocalPositions.Take(b.LocalPositionsCount)))
-            return "changed";
-        if (Protected(m,brief)!=m.Protected) return "protection_changed";
+        if (!m.Original!.TryGetTarget(out var b) || b.IsDeleted || !b.IsAlive) return "stale";
+        // The initial synchronous scan already captured identity, state and protection.
+        // All later reads, refinements and previews must recheck them on the game thread.
+        if (!fresh)
+        {
+            if (!m.Parent.TryGetTarget(out var grid) || grid.Destroyed ||
+                !(grid.IsMain?ReferenceEquals(grid,ship):ship.AllSubConstructsPerIndex.Any(g=>ReferenceEquals(grid,g) && GridId(g)==m.Grid)))
+                return "grid_unavailable";
+            if (!ReferenceEquals(grid.AllBasicsRestricted.GetBlockViaLocalPosition(m.Anchor),b)) return "stale";
+            if (b.item.ComponentId.Guid!=m.Item || NativeEditor.AssemblyRevision(b)!=m.Revision ||
+                m.Cells.Length!=b.LocalPositionsCount || !m.Cells.SequenceEqual(b.LocalPositions.Take(b.LocalPositionsCount)))
+                return "changed";
+            if (isProtected!=m.Protected) return "protection_changed";
+        }
         if (m.Protected) return "protected";
         if (m.Clipped) return "incomplete_footprint";
         if (b.IsConstructRoot) return "construct_root";

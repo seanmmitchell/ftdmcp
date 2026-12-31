@@ -9,7 +9,8 @@ internal static class LiveChecks
         public string Actor { get; set; }="builder";
         public string Name(string id)=>"Sirocco";
         public string? Denied(string ship)=>Blocked?"Denied":null;
-        public Reply Read(Request r)=>Reply.Success("Read");
+        public Reply? Forecast;
+        public Reply Read(Request r)=>Forecast??Reply.Success("Read");
         public int Reviews;
         public void Review(string id,EditOp[] ops,Reply reply)
         {
@@ -22,6 +23,7 @@ internal static class LiveChecks
         public Dictionary<int,string> Grid=new();
         public List<string> Sent=new();
         public int Lag;
+        public string? Current;
         public int Selections;
         public EditOp[] SelectRemovals(string ship,RemovalSelection selection)
         {
@@ -42,7 +44,7 @@ internal static class LiveChecks
             return new EditStep { Status="pending" };
         }
         public EditStep Verify(string ship,EditOp op,string key)=>
-            new() { Status=Lag-->0?"pending":"verified", Charged=1000,Reversible=op.Block!="turret" };
+            new() { Status=Current??(Lag-->0?"pending":"verified"), Charged=1000,Reversible=op.Block!="turret" };
         public EditStep Undo(string ship,EditOp op,string key)
         {
             if (Grid.GetValueOrDefault(op.Cell[2])!=key) return new EditStep { Status="skipped" };
@@ -60,6 +62,46 @@ internal static class LiveChecks
     private static EditReceipt Inspect(LiveEdits live,string id) =>
         live.Execute(new Request { Action="verify_edit",Protocol=LiveEdits.Protocol,OperationId=id }).Receipt!;
     private static void Pump(LiveEdits live) { for (var i=0;i<14;i++) live.Tick(100); }
+
+    public static void ChangedReadback()
+    {
+        var port=new Port();
+        var engine=new LiveEdits(port,new ReceiptStore(null));
+        port.Forecast=new Reply { Ok=true,Message="3 provisional findings.",
+            DataJson=System.Text.Json.JsonSerializer.Serialize(new { Details=new string('x',3000) }) };
+        var draft=Preview("readback",Place(1));
+        draft.Detail="summary";
+        var preview=engine.Execute(draft);
+        var summary=ClientReliabilityChecks.Report(preview);
+        Assert(preview.DataJson==null && preview.Message.Contains("3 provisional findings") &&
+            summary.GetProperty("engineeringWarnings")[0].GetString()==draft.Operations![0].Block,
+            "compact preview hid important findings");
+        var details=engine.Execute(new Request { Protocol=LiveEdits.Protocol,Action="verify_edit",
+            OperationId="readback",Detail="full" });
+        Assert(details.DataJson==port.Forecast.DataJson && details.PreviewId==preview.PreviewId && port.Reviews==1,
+            "forecast detail lost or recomputed");
+        var submitted=engine.Execute(Commit(preview));
+        Assert(submitted.Ok,submitted.Message);
+        Pump(engine);
+        var poll=new Request { Protocol=LiveEdits.Protocol,Action="verify_edit",OperationId="readback",Detail="full" };
+        foreach (var status in new[] {"unknown","partial","pending","reversed"})
+        {
+            port.Current=status;
+            var page=engine.Execute(poll);
+            Assert(page.Receipt!.Status=="verified" && page.Receipt.Steps.Single().CurrentStatus==status &&
+                page.Message.Contains("readback") && page.Message.Contains("replay"),"fresh "+status+" was hidden behind recorded success");
+            var report=ClientReliabilityChecks.Report(page);
+            Assert(report.GetProperty("counts").GetProperty("verified").GetInt32()==1 &&
+                report.GetProperty("readbackCounts").GetProperty(status).GetInt32()==1 &&
+                !report.GetProperty("safeToReplay").GetBoolean() && report.GetProperty("nextAction").GetString()!.Contains("reconcile"),
+                "structured response missed changed readback");
+        }
+        poll.Detail="summary";
+        var recorded=engine.Execute(poll);
+        Assert(recorded.Display is { LiveReadback:false, ExceptionTotal:0 } &&
+            !ClientReliabilityChecks.Report(recorded).TryGetProperty("readbackCounts",out _) &&
+            port.Sent.Count==1,"fresh readback overwrote the receipt or submitted changes");
+    }
 
     public static void DetailViews()
     {
