@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/seanmmitchell/ftdmcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/seanmmitchell/ftdmcp/actions/workflows/ci.yml) · [Releases](https://github.com/seanmmitchell/ftdmcp/releases) · [MIT](LICENSE)
 
-Build and edit ships in **From the Depths** Designer with a local MCP client, the command line, or F8 voice commands. A C# mod runs inside the game. A Windows companion exposes 47 [Model Context Protocol](https://modelcontextprotocol.io/) tools to clients such as Codex and Claude Desktop.
+Build and edit ships in **From the Depths** Designer with a local MCP client, the command line, or F8 voice commands. A C# mod runs inside the game. A Windows companion exposes 48 [Model Context Protocol](https://modelcontextprotocol.io/) tools to clients such as Codex and Claude Desktop.
 
 > Preview two sleek frigates. Keep the first as a reference. On the second, show me how the outer propellers could help it turn while preserving a 20% power reserve. Wait for approval before making changes.
 
@@ -58,7 +58,9 @@ For a JSON-based stdio client, merge this entry into its MCP configuration and r
 }
 ```
 
-Check `edit_status` for the loaded versions. Use `inspect_construct` and `list_ships` before editing. Preview with `preview_edit`, submit the approved plan once with `apply_edit`, and track its operation ID with `verify_edit`. A timed-out or partial result can include successful edits. Check the original operation before trying again.
+Run [`startup_check`](CLIENT-RELIABILITY.md#check-startup) after connecting. It checks the loaded builds, embedded presets and Designer availability. You can list and review presets with the game closed. When upgrading, use a fresh folder and restart the companion before refreshing discovery.
+
+Use `inspect_construct` and `list_ships` before editing. Preview with `preview_edit`, submit the approved plan once with `apply_edit`, and track its operation ID with `verify_edit`. A timed-out or partial result can include successful edits. Check the original operation before trying again.
 
 For a local HTTP client, run `.\ftdmcp.exe mcp --http` and connect to `http://127.0.0.1:26865/mcp`. Keep the listener private. It has no built-in account authentication. The local game bridge creates a per-run session file under `%LOCALAPPDATA%\FtdMcp`. Keep that file out of logs and bug reports.
 

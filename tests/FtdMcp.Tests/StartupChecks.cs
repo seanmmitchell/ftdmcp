@@ -71,10 +71,15 @@ internal static class StartupChecks
         var result = new BuilderTools(new FixedBridge(check)).CheckStartup();
         Require(!result.StructuredContent!.Value.GetRawText().Contains("private-player") &&
             result.StructuredContent.Value.GetProperty("status").GetString() == "unverified", "Unsafe peer metadata");
+        Require(session.Execute(Probe()).ModInfo!.Fingerprint != "private-player", "Shared build identity mutated");
         var old = new Reply { ModBuild=LiveOptions.BuildId, ModVersion=LiveOptions.Version, Protocol=LiveEdits.Protocol };
         var legacy = new BuilderTools(new FixedBridge(old)).CheckStartup().StructuredContent!.Value;
         Require(legacy.GetProperty("matched").ValueKind == JsonValueKind.Null &&
             legacy.GetProperty("status").GetString() == "unverified", "Legacy peer reported as matched");
+        old.Protocol--;
+        var mismatch = new BuilderTools(new FixedBridge(old)).CheckStartup().StructuredContent!.Value;
+        Require(mismatch.GetProperty("status").GetString() == "incompatible" &&
+            !mismatch.GetProperty("matched").GetBoolean(), "Protocol mismatch hidden by missing metadata");
     }
 
     private sealed class FixedBridge(Reply reply) : IBuilder
@@ -153,6 +158,7 @@ internal static class StartupChecks
         }
         var sources = host.GetManifestResourceNames().Where(n=>n.StartsWith("Plugin/") && n.EndsWith(".cs"))
             .Select(Source).Where(s=>s.Contains("namespace FtdMcp.Core;"))
+            .Append($"[assembly: System.Reflection.AssemblyVersion(\"{typeof(Catalog).Assembly.GetName().Version}\")]")
             .Append("global using System; global using System.Collections.Generic; global using System.IO; " +
                     "global using System.Linq; global using System.Threading; global using System.Threading.Tasks;")
             .Select(s=>CSharpSyntaxTree.ParseText(s));
@@ -190,7 +196,7 @@ internal static class StartupChecks
                         report.GetProperty("companionBuild").GetString() == LiveOptions.BuildId &&
                         report.GetProperty("companionCatalogRevision").GetString() != BuildInfo.Read(host).CatalogRevision &&
                         data.RootElement.GetArrayLength() == count && listed.Description!.StartsWith($"List {count} "),
-                        "Catalog count was hardcoded or cached across builds");
+                        $"Expected {count} presets, got {listed.Description} and {report}");
                     return;
                 }
                 var review = (string)type.GetMethod("Review")!.Invoke(tools, ["sleek-cruiser",0,0,null])!;

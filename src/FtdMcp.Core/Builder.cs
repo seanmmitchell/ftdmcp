@@ -145,7 +145,7 @@ public sealed class EditSession(IDesigner game)
         result.ModBuild=LiveOptions.BuildId;
         if (request.Action is "startup" or "inspect" or "edit_status")
         {
-            result.ModInfo = build.Value;
+            result.ModInfo = build.Value.Copy();
             result.DesignerAvailable = game.DesignerAvailable;
         }
         return result;

@@ -12,6 +12,8 @@ public sealed class BuildInfo
     public string? CatalogRevision { get; set; }
     public int? PresetCount { get; set; }
 
+    internal BuildInfo Copy() => (BuildInfo)MemberwiseClone();
+
     internal static string Hash(Stream source)
     {
         using var sha = SHA256.Create();
