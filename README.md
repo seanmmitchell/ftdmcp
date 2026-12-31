@@ -6,7 +6,7 @@ Build and edit ships in **From the Depths** Designer with a local MCP client, th
 
 > Preview two sleek frigates. Keep the first as a reference. On the second, show me how the outer propellers could help it turn while preserving a 20% power reserve. Wait for approval before making changes.
 
-Start from [15 starter ships](fleet/DESIGNS.md), a saved blueprint, or a live copy. Each ship has its own ID, even when two copies have the same name. Changes to a copy leave the presets intact.
+Choose from [18 starter ships](fleet/DESIGNS.md), including [three submarines](fleet/DESIGNS.md#try-a-submarine), or start from a saved blueprint or a live copy. Each ship has its own ID, even when two copies have the same name. Changes to a copy leave the presets intact.
 
 ![Mistral cruiser deck plan and side profile](fleet/Mistral.png)
 

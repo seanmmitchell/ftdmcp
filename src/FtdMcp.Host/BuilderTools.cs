@@ -94,7 +94,7 @@ public sealed partial class BuilderTools(IBuilder bridge)
     public string PreviewFleet(string target, ShipOrder[] ships, string? previewId = null, bool @override = false) =>
         Send(new Request { Action = "fleet", Orders = ships, Target = target, PreviewId = previewId, Override = @override });
 
-    [McpServerTool(Name = "list_schematics", ReadOnly = true), Description("List 15 read-only baselines. New copies have a walkable wheelhouse and engine room, manual controls, fuel storage, two fuel engines, propellers, rudder and one pump. No weapons or AI. Length is hull length. See review_ship for overall length.")]
+    [McpServerTool(Name = "list_schematics", ReadOnly = true), Description("List 18 read-only baselines including three submarines. New copies have a walkable wheelhouse and engine room, manual controls, fuel storage, two fuel engines, propellers, rudder and one pump. No weapons or AI. Length is hull length. See review_ship for overall length.")]
     public string ListSchematics() => JsonSerializer.Serialize(Catalog.Designs.Select(d => new
         { d.Id, d.Name, d.Style, d.Class, d.Length, d.Beam, d.Depth, d.Role, d.Notes, d.Mounts, Propellers = Propulsion.PropellerCount(d) }));
 

@@ -52,7 +52,7 @@ internal static class DesignerProof
             "Use the matched candidate in Designer and finish any outstanding previews.");
         var catalog=await client.CallToolAsync("list_schematics",cancellationToken:token);
         using var presets=JsonDocument.Parse(((TextContentBlock)catalog.Content[0]).Text!);
-        Need(presets.RootElement.GetArrayLength()==15,"Unexpected preset count.");
+        Need(presets.RootElement.GetArrayLength()==Catalog.Designs.Count,"Unexpected preset count.");
         var plan=await Call("preview_fleet",new { state.Target, ships=new[] {
             new {designId="sleek-frigate",length=57},new {designId="sleek-frigate",length=67} } });
         var spawned=await Call("apply_build",new { plan.Target,plan.PreviewId });

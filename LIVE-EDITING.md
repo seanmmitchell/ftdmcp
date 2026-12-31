@@ -150,7 +150,7 @@ After pending jobs finish, confirm the new name with the player. Use `save_bluep
 {"shipId":"<ship>","name":"Basalt v2","confirmSave":true}
 ```
 
-Use 1–60 characters starting with a letter or digit. Spaces, underscores, parentheses and hyphens are allowed. The mod writes a staged native blueprint in the active player vehicle folder, reloads and counts it, then moves it to the new name without overwriting. It reads the final file again and returns a `FileId` and total block count including subconstructs. After a timeout, use `list_blueprints` with the exact name before retrying. Saving leaves the live ship name, other files and all 15 baselines intact.
+Use 1–60 characters starting with a letter or digit. Spaces, underscores, parentheses and hyphens are allowed. The mod writes a staged native blueprint in the active player vehicle folder, reloads and counts it, then moves it to the new name without overwriting. It reads the final file again and returns a `FileId` and total block count including subconstructs. After a timeout, use `list_blueprints` with the exact name before retrying. Saving leaves the live ship name, other files and all baselines intact.
 
 ## Release checks
 

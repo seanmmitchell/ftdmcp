@@ -78,7 +78,7 @@ Check("spending priority, queue resumption, cancellation, dependencies and retri
 Check("F8 approval follows the exact reviewed operation across clients", LiveChecks.Voice);
 Check("guest proposals need a separate, single-use host decision",LiveChecks.Proposal);
 
-Check("15 stock and 15 resized hulls have connected shells, sealed interiors and free mounts",
+Check("stock and resized hulls have connected shells, sealed interiors and free mounts",
     () => FleetChecks.Verify(Catalog.Designs.ToArray()));
 Check("stock, enlarged and narrow builds have clear walking routes, engine bays and supported propulsion",
     () => OutfitChecks.Verify(Catalog.Designs.ToArray()));
@@ -147,10 +147,10 @@ Check("every ship and catalogue query owns its profile, mounting pads and dimens
     }
     Require(JsonSerializer.Serialize(Catalog.Designs) == originals);
 });
-Check("all 15 single-word names agree across the catalog, gallery, guide and individual or grouped commands", () =>
+Check("single-word names agree across the catalog, gallery, guide and individual or grouped commands", () =>
 {
     var fleet = Catalog.Designs;
-    Require(fleet.Count == 15 && fleet.Select(d => d.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == 15);
+    Require(fleet.Select(d => d.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == fleet.Count);
     string folder = Path.Combine(AppContext.BaseDirectory,"fleet");
     string guide = File.ReadAllText(Path.Combine(folder,"DESIGNS.md"));
     string html = File.ReadAllText(Path.Combine(folder,"gallery.html"));
@@ -428,7 +428,7 @@ if (OperatingSystem.IsWindows())
             var phrases = new[] { "extend this deck four meters forward in metal", "make it two meters instead",
                 "deck four by three alloy", "build it", "cancel", "undo that", "inspect", "make the bow longer",
                 "make it longer", "make it shorter", "make it wider", "make it narrower", "build an armored cruiser",
-                "build two sleek frigates", "make ship two longer", "build four new fast battleships",
+                "build two sleek frigates", "make ship two longer", "build four new fast battleships", "build three armored submarines",
                 "approve this ship", "cancel live edit", "revoke editing" };
             foreach (var text in phrases.Concat(Catalog.Designs.Select(d => $"build a new {d.Style} {d.Class}")))
             {
@@ -494,11 +494,18 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
             Require(tools.Count(t=>t.GetProperty("name").GetString()==name)==1,name);
         var designs = Rpc("tools/call", new { name = "list_schematics", arguments = new {} });
         using var catalog = JsonDocument.Parse(designs.GetProperty("content")[0].GetProperty("text").GetString()!);
-        Require(catalog.RootElement.GetArrayLength() == 15);
+        Require(catalog.RootElement.GetArrayLength() == Catalog.Designs.Count);
         foreach (var entry in catalog.RootElement.EnumerateArray())
         {
             string presetId = entry.GetProperty("Id").GetString()!;
             Require(entry.GetProperty("Name").GetString() == Catalog.Find(presetId).Name,presetId);
+            if (entry.GetProperty("Class").GetString() == "submarine")
+            {
+                var review = Rpc("tools/call", new { name = "review_ship", arguments = new { designId = presetId } });
+                using var report = JsonDocument.Parse(review.GetProperty("content")[0].GetProperty("text").GetString()!);
+                Require(entry.GetProperty("Propellers").GetInt32() == 6 && report.RootElement.GetProperty("Propellers").GetInt32() == 6 &&
+                    report.RootElement.GetProperty("EstimatedPropellerPowerAtFullDrive").GetDouble() == 6 * Propulsion.PowerPerPropeller, presetId);
+            }
         }
         var state = Call("inspect_construct",new {});
         Require(state.Ok && state.Target != null, state.Message);
@@ -684,7 +691,7 @@ async Task VerifyHttp(bool live)
         Console.WriteLine(reply.Message + " " + reply.Marker);
         var fleet = await client.CallToolAsync("list_schematics", cancellationToken: ct);
         using var json = JsonDocument.Parse(((TextContentBlock)fleet.Content[0]).Text);
-        Require(json.RootElement.GetArrayLength() == 15);
+        Require(json.RootElement.GetArrayLength() == Catalog.Designs.Count);
     }
     finally
     {

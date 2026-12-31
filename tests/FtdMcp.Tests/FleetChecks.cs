@@ -9,9 +9,9 @@ internal static class FleetChecks
     public static void Verify(FleetDesign[] designs)
     {
         var expected = from style in new[] { "sleek", "armored", "fast" }
-                       from type in new[] { "corvette", "frigate", "destroyer", "cruiser", "battleship" }
+                       from type in new[] { "corvette", "frigate", "destroyer", "cruiser", "battleship", "submarine" }
                        select $"{style}-{type}";
-        if (designs.Length != 15 || !expected.ToHashSet().SetEquals(designs.Select(d => d.Id)))
+        if (designs.Length != 18 || !expected.ToHashSet().SetEquals(designs.Select(d => d.Id)))
             throw new Exception("Expected one hull of each class and style.");
         foreach (var d in designs)
         {
@@ -19,6 +19,11 @@ internal static class FleetChecks
             CheckHull(d, blocks);
             var larger = FleetBuilder.Resize(d, d.Length + 10, d.Beam + 2);
             CheckHull(larger, FleetBuilder.Blocks(larger));
+            if (d.Class == "submarine")
+            {
+                var smaller = FleetBuilder.Resize(d, d.Length - 10, d.Beam - 2);
+                CheckHull(smaller, FleetBuilder.Blocks(smaller));
+            }
             if (!blocks.SequenceEqual(FleetBuilder.Blocks(d)))
                 throw new Exception($"Resizing changed source geometry for {d.Id}.");
         }
@@ -42,6 +47,13 @@ internal static class FleetChecks
                 occupied.Keys.Min(p => p.y) == -d.Depth, "hull outside declared envelope");
         foreach (var (x, y, z) in occupied.Keys)
             Require(occupied.GetValueOrDefault((-x, y, z)) == occupied[(x, y, z)], "asymmetric hull");
+        if (d.Class == "submarine")
+        {
+            int mid = d.Length / 2;
+            int Radius(int y) => occupied.Keys.Where(p => p.z == mid && p.y == y).Max(p => p.x);
+            Require(Radius(-d.Depth/2) == d.Beam/2 && Radius(0) == Radius(-d.Depth) && Radius(0) < d.Beam/2,
+                "expected rounded submarine section with a narrow deck");
+        }
         foreach (var mount in d.Mounts)
         {
             int r = mount.Diameter / 2;

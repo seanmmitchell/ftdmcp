@@ -66,11 +66,12 @@ public static class Outfit
         // A hatch replaces one cell of a longitudinal structural beam. Preserve the beam's other cells.
         var plank = blocks.Single(b => b.X == 0 && b.Y == 0 && b.Z <= hatch && b.Z + b.Length > hatch);
         blocks.Remove(plank);
+        var deckMaterial = d.IsSubmarine ? d.Material : d.Style == "fast" ? "alloy" : "wood";
         for (int i = 0; i < plank.Length; i++)
         {
             int z = plank.Z + i;
             occupied.Remove((0,0,z));
-            if (z != hatch) Add(0,0,z,d.Style == "fast" ? Alloy : Deck.Materials["wood"]);
+            if (z != hatch) Add(0,0,z,Deck.Materials[deckMaterial]);
         }
         Add(0, 0, hatch, Hatch, 8);
         for (int z = hatch - 6; z <= hatch + 1; z++)

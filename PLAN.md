@@ -27,7 +27,7 @@ The Windows package targets FtD 4.4.5 and protocol 6. The companion and mod must
 
 ## Protect the baseline
 
-The 15 embedded starting schematics are read-only reference designs. A request for a new ship produces an independent draft and a new preview ID. Spawning creates a separate game construct. Save a personal blueprint in Designer to keep it after the session. Neither editing a ship nor reviewing a proposed change should write to the fleet catalogue.
+The embedded starting schematics are read-only reference designs. A request for a new ship produces an independent draft and a new preview ID. Spawning creates a separate game construct. Save a personal blueprint in Designer to keep it after the session. Neither editing a ship nor reviewing a proposed change should write to the fleet catalogue.
 
 For a new project, record the source preset and revision or identify a scratch build. Keep fixed requirements separate from preferences. Preserve requested dimensions, pump limits and mounting space during review. A suggested performance improvement is optional and must respect those constraints. If requirements conflict, show the conflict and preserve the last valid design.
 
@@ -66,7 +66,8 @@ The preset name comes from `fleet/designs.json`. Keep names unchanged when creat
 - [ ] Compare two Siroccos with the same name and different lengths. Confirm unique ShipIds, compare a saved personal copy and a live copy, select one by ID and verify that the other keeps its block count. Recheck the source save. Move another vehicle into a pending berth and verify rejection.
 
 - [ ] Verify speech with the player’s microphone, including ambient game sounds, corrections and cancellation.
-- [ ] Float-test all 15 equipped ships. The earlier upright result was for the bare Mistral only. Record loaded draft, list, pitch, wave response and recovery. Retest after fitting equipment or piercing the deck. Track pump count and active controls separately.
+- [ ] Float-test all 15 equipped surface ships. The earlier upright result was for the bare Mistral only. Record loaded draft, list, pitch, wave response and recovery. Retest after fitting equipment or piercing the deck. Track pump count and active controls separately.
+- [ ] Check Bora, Flint and Dipper in Designer. Verify the two stern screws and four vertical propellers, trim pump buoyancy, then test diving, holding depth and surfacing with the submarine profile.
 - [ ] On a disposable hull with mirrors off, compare the proposed deck to the native prefab for each marker direction. Confirm attachment, facing and block count after one click.
 - [ ] In multiplayer Designer with matching mods, test a guest spawn and a host spawn. Verify both see one identical construct and a denied spawn causes no local change. Check server permissions and acknowledgements.
 - [ ] Place a guest beam at the bow while a host works at the stern. Swap roles and repeat with two beams. Fill a pending cell from the other seat. Test invalidation, mirror behavior, ownership, native undo, disconnects and rejoining.
