@@ -25,7 +25,7 @@ with the tools, use the [builder skill](.agents/skills/ftd-builder/SKILL.md) ins
   clean review and silence are not approval.
 - Do not push before a CLEAN review-loop round with at least one reviewer, and never force-push.
   If the user directs an earlier push, the PR says which rounds were unfinished.
-- Do not run live tests (`--designer-proof`, `--http-live`), call the live tools or install the
+- Do not run live tests (`--designer-proof`, `--http-live`, `Measure-BulkEdit.ps1 -Apply`), call the live tools or install the
   mod unless the user asked for it. They reach the player's running game. Never add them to CI.
 - Do not weaken the approval step. An edit is previewed, approved and submitted once, and a
   timed-out or partial result is checked by its operation ID before anything is tried again.
@@ -74,8 +74,16 @@ node .agents/scripts/check-agent-docs.mjs              # after changing agent do
 ```
 
 - The tests are a console program: use `dotnet run`, not `dotnet test`.
-- The HTTP test needs loopback port 26865. A companion that is running holds it, so leave that one
-  alone and report the test as unavailable, or let CI run it.
+- The HTTP test needs loopback port 26865, which a companion started with `mcp --http` holds. Leave
+  that one alone. `Test.ps1` then stops at the HTTP test, before the mod compiler, the adapter
+  checks and the demo. Build, run the rest as below, and leave HTTP to CI:
+
+  ```powershell
+  dotnet build FtdMcp.slnx -c Release
+  dotnet run --no-build -c Release --project tests/FtdMcp.Tests -- --speech-if-available
+  dotnet run --no-build -c Release --project tests/FtdMcp.Tests -- --demo-proof
+  ```
+
 - Run `Release.ps1` when you change packaging, the installer, the mod compiler or a shipped file.
   It wants a new output directory each time.
 - After changing `src/FtdMcp.Mod`, also compile against the real game when it is installed:

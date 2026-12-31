@@ -61,7 +61,7 @@ Nothing blocks a push mechanically: this rule holds because contributors keep it
 ## Pull requests
 
 - Open the PR into `dev` with the template filled in. One change per branch, named `<type>/<slug>`: `feat/`, `fix/`, `docs/`, `ci/` or `chore/`.
-- **Offline checks**, **Agent docs**, **PR evidence** and **No DO NOT MERGE label** run on every PR and must pass before a merge. Review threads must be resolved.
+- **Offline checks**, **Agent docs**, **PR evidence** and **No DO NOT MERGE label** run on PRs and must pass before a merge. Review threads must be resolved.
 - Commits written with an agent carry a `Co-Authored-By:` trailer for that agent.
 - Nobody merges their own PR, or enables auto-merge, without the maintainer's explicit approval for that merge.
 
