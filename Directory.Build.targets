@@ -1,0 +1,19 @@
+<Project>
+  <!-- The companion and game assembly have different module IDs. Give both
+       builds the same deterministic source revision, including uncommitted edits.
+       The portable compiler copies this resource into its combined game DLL. -->
+  <Target Name="EmbedBuildRevision" BeforeTargets="PrepareForBuild"
+          Condition="'$(MSBuildProjectName)' == 'FtdMcp.Host' Or '$(MSBuildProjectName)' == 'FtdMcp.Mod'">
+    <ItemGroup>
+      <_BuildInput Include="$(MSBuildThisFileDirectory)src/*/*.cs;$(MSBuildThisFileDirectory)src/FtdMcp.Mod/Game/*.cs;$(MSBuildThisFileDirectory)src/*/*.csproj;$(MSBuildThisFileDirectory)Directory.Build.props" />
+    </ItemGroup>
+    <GetFileHash Files="@(_BuildInput)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_BuildHash" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)build.revision" Lines="@(_BuildHash->'%(FileHash)')"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(IntermediateOutputPath)build.revision" LogicalName="FtdMcp.build" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -8,6 +8,12 @@ using Microsoft.CodeAnalysis.CSharp;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
+if (args is ["--startup-fixture", var transport])
+{
+    await McpHost.RunAsync(new StartupChecks.Fixture(), transport == "http");
+    return;
+}
+
 if (args is ["--designer-proof"] or ["--demo-proof"])
 {
     await DesignerProof.Run(args[0]=="--demo-proof");
@@ -55,6 +61,7 @@ Check("assembly moves, stamps and safety",AssemblyChecks.Run);
 Check("orthographic rendering, fairing and orientation",GeometryChecks.Verify);
 Check("native batch conflicts, safe undo, actor scope and stale previews", LiveChecks.Collaboration);
 Check("Receipt coalescing, proposal history and MCP diagnostics", ClientReliabilityChecks.Verify);
+Check("Startup preserves previews and redacts bridge details", StartupChecks.Contract);
 Check("Rejected single and multipart previews preserve undo history",PlanChecks.RejectedPreviewHistory);
 Check("360-step staged preview, grouped verification, cancellation and selective undo",PlanChecks.Multi);
 Check("Interrupted uploads can be found, resumed and protected from stale cancellation",PlanChecks.UploadRecovery);
@@ -366,6 +373,9 @@ Check("loopback bridge with two clients and a real main-thread queue", () =>
             draft.Target = state.Target;
             var reply = agent.Send(draft);
             Require(reply.Ok, reply.Message);
+            var startup = agent.Send(new Request { Action = "startup", Protocol = LiveEdits.Protocol - 1 });
+            Require(startup.Ok && startup.BridgeReachable == true && startup.Protocol == LiveEdits.Protocol && startup.DesignerAvailable == true &&
+                startup.ModInfo?.PresetCount == Catalog.Designs.Count && startup.Target == null && startup.PreviewId == null);
             var current = terminal.Send(Commands.Parse("inspect"));
             Require(current.PreviewId == reply.PreviewId && current.PreviewId != null);
             var submit = Commands.Parse("build it");
@@ -477,7 +487,13 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         Require(init.TryGetProperty("serverInfo", out _));
         child.StandardInput.WriteLine("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
         var tools=Rpc("tools/list",new {}).GetProperty("tools").EnumerateArray().ToArray();
-        Require(tools.Length>=47 && tools.Any(x=>x.GetProperty("name").GetString()=="edit_status"));
+        Require(tools.Length>=48 && tools.Any(x=>x.GetProperty("name").GetString()=="edit_status"));
+        Require(tools.Single(t=>t.GetProperty("name").GetString()=="startup_check")
+            .GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+        var startup=Rpc("tools/call",new {name="startup_check",arguments=new {}});
+        StartupChecks.Ready(startup.GetProperty("structuredContent"),tools.Length);
+        Require(tools.Single(t=>t.GetProperty("name").GetString()=="list_schematics")
+            .GetProperty("description").GetString()!.StartsWith($"List {Catalog.Designs.Count} "));
         stdioTools=tools.Select(t=>t.GetProperty("name").GetString()!).Order().ToArray();
         Require(stdioTools.Distinct().Count()==stdioTools.Length);
         foreach (var tool in tools)
@@ -642,24 +658,38 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         if (child.ExitCode != 0) Console.Error.WriteLine(errors.Result);
     }
 });
+Check("Startup across offline and reconnected stdio clients", () => StartupChecks.Stdio().GetAwaiter().GetResult());
+if (OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("FTDMCP_TEST_EXE") is string published)
+    Check("Windows keeps the running single-file bundle available until shutdown",
+        () => StartupChecks.Bundle(published).GetAwaiter().GetResult());
 if (args.Contains("--http") || args.Contains("--http-live"))
 {
     bool live = args.Contains("--http-live");
     Check($"MCP HTTP discovery and read-only {(live ? "live" : "demo")} inspection",
         () => VerifyHttp(live).GetAwaiter().GetResult());
+    Check("Startup across offline and reconnected HTTP clients", () => VerifyHttp(false,true).GetAwaiter().GetResult());
 }
-async Task VerifyHttp(bool live)
+async Task VerifyHttp(bool live, bool fixture=false)
 {
-    var exe = Environment.GetEnvironmentVariable("FTDMCP_TEST_EXE");
+    var exe = fixture ? null : Environment.GetEnvironmentVariable("FTDMCP_TEST_EXE");
     var start = new ProcessStartInfo(exe ?? "dotnet")
     {
         RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
         UseShellExecute = false
     };
-    if (exe == null) start.ArgumentList.Add(typeof(BuilderTools).Assembly.Location);
-    start.ArgumentList.Add("mcp");
-    start.ArgumentList.Add("--http");
-    if (!live) start.ArgumentList.Add("--demo");
+    if (fixture)
+    {
+        start.ArgumentList.Add(typeof(StartupChecks).Assembly.Location);
+        start.ArgumentList.Add("--startup-fixture");
+        start.ArgumentList.Add("http");
+    }
+    else
+    {
+        if (exe == null) start.ArgumentList.Add(typeof(BuilderTools).Assembly.Location);
+        start.ArgumentList.Add("mcp");
+        start.ArgumentList.Add("--http");
+        if (!live) start.ArgumentList.Add("--demo");
+    }
     using var child = Process.Start(start)!;
     var errors = child.StandardError.ReadToEndAsync();
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(18));
@@ -681,10 +711,25 @@ async Task VerifyHttp(bool live)
         browser.Headers.Add("Origin", "https://example.org");
         using var rejected = await http.SendAsync(browser, ct);
         Require(rejected.StatusCode == System.Net.HttpStatusCode.Forbidden);
+        if (fixture)
+        {
+            for (int i=0; i<2; i++)
+            {
+                await using var session = new HttpClientTransport(new() { Endpoint = endpoint }, http);
+                await using var connection = await McpClient.CreateAsync(session, cancellationToken: ct);
+                await StartupChecks.Sequence(connection, ct);
+            }
+            return;
+        }
         await using var transport = new HttpClientTransport(new() { Endpoint = endpoint }, http);
         await using var client = await McpClient.CreateAsync(transport, cancellationToken: ct);
         var tools = await client.ListToolsAsync(cancellationToken: ct);
         Require(tools.Select(t=>t.Name).Order().SequenceEqual(stdioTools),"HTTP and stdio discovery differ.");
+        if (!live)
+        {
+            var startup = await client.CallToolAsync("startup_check", cancellationToken: ct);
+            StartupChecks.Ready(startup.StructuredContent!.Value, tools.Count);
+        }
         var result = await client.CallToolAsync("inspect_construct", cancellationToken: ct);
         var reply = JsonSerializer.Deserialize<Reply>(((TextContentBlock)result.Content[0]).Text)!;
         Require(reply.Ok && reply.Target != null, reply.Message);
@@ -707,6 +752,8 @@ Check("portable mod compiler with Unity modules and compile-only FtD fixture", (
         .Concat(Directory.GetFiles(Path.Combine(root, "refs"), "Unity*.dll"))
         .Distinct().ToList();
     var refs = files.Select(path => MetadataReference.CreateFromFile(path)).ToList();
+    Check("Discovery, review and startup with alternate or invalid embedded catalogs",
+        () => StartupChecks.CatalogVariants(refs));
     var source = File.ReadAllText(Path.Combine(root, "FtDApi.fixture"));
     var fixture = CSharpCompilation.Create("TestOnlyFtd", [CSharpSyntaxTree.ParseText(source)], refs,
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

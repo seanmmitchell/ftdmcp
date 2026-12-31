@@ -1,8 +1,8 @@
 # From the Depths MCP 0.7.0 RC4
 
-**Windows x64 • FtD 4.4.5 • protocol 7 • 47 MCP tools**
+**Windows x64 • FtD 4.4.5 • protocol 7 • 48 MCP tools**
 
-The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC4 replaces the previous mod. Keep the old companion for rollback. The 15 starter designs are unchanged.
+The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC4 replaces the previous mod. Keep the old companion for rollback. Restart the companion and run [`startup_check`](CLIENT-RELIABILITY.md#check-startup) to verify the loaded builds and preset counts.
 
 ## Review fixes in RC4
 
