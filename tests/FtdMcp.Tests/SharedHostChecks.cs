@@ -18,7 +18,7 @@ internal static class SharedHostChecks
             };
             if (exe==null) start.ArgumentList.Add(typeof(BuilderTools).Assembly.Location);
             foreach (var arg in new[]{"mcp","--shared","--demo"}) start.ArgumentList.Add(arg);
-            start.Environment["FTDMCP_IDLE_SECONDS"]="2";
+            start.Environment["FTDMCP_IDLE_SECONDS"]="5";
             process=Process.Start(start)!;
         }
 
@@ -89,7 +89,7 @@ internal static class SharedHostChecks
         using var worker=Process.GetProcessById(ids[0]);
         await Task.WhenAll(a.Inspect("inspect_construct"),b.Inspect("search_blocks"));
         a.Close();
-        await Task.Delay(2400);
+        await Task.Delay(5400);
         await b.Inspect("inspect_construct");
         b.Close();
 
@@ -98,7 +98,7 @@ internal static class SharedHostChecks
         {
             if (await returning.Initialize(expected)!=worker.Id)
                 throw new Exception("Worker did not survive its idle grace period.");
-            await Task.Delay(2400);
+            await Task.Delay(5400);
             await returning.Inspect("search_blocks");
             // Disposing without an orderly stdin close also needs to start a fresh countdown.
         }
