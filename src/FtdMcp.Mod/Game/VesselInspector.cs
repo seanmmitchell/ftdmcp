@@ -237,6 +237,7 @@ internal sealed partial class VesselInspector
         if (request.Action == "search_blocks") return Search(request);
         if (request.Action == "describe_block") return DescribeBlock(ship,request);
         if (ship == null || ship.Destroyed) return Reply.Fail("Select a live team ship.");
+        if (request.Action=="region_map") return RegionMap(ship,request);
         if (request.Action is "inspect_selection" or "refine_selection" or "release_selection")
             return SelectionTool(ship,request);
         if (request.Action=="inspect_geometry" && request.SelectionId!=null && request.Grid==null)

@@ -40,6 +40,10 @@ The first text block retains the original JSON response. For replies with `Ok`, 
 
 `inspect_construct` and `edit_status` include the same compatibility fields under `structuredContent.compatibility` alongside companion features. Use `startup_check` when sharing diagnostics. It omits player paths, session data and live ship details.
 
+## Reuse a region map
+
+Check `startup_check.companionFeatures` for `regionMaps` and confirm matching builds. Use [saved occupancy maps](GEOMETRY.md#find-space-with-a-saved-map) to search empty space, export selected root columns or compare a previous scan by ID across client reconnects. The text response includes the full mask under `Data`. Structured output includes `snapshotId`, `revision`, `expiresUtc`, `shipId`, `grid`, `occupied`, `total` and the optional `fitCount`.
+
 ## Reuse a selection
 
 Use the RC5 companion and mod together. Check `startup_check.companionFeatures` for `reusableSelections` and `resultDetail`. Confirm `matched=true` and `status="ready"` before a live preview. The live Designer supplies the selections. The demo supports discovery and simulated receipts.

@@ -66,7 +66,7 @@ internal static class Startup
         return new JsonObject {
             ["status"] = status, ["nextAction"] = action, ["advertisedTools"] = ClientContract.ToolCount,
             ["companionFeatures"] = new JsonArray("linkedPlans", "recoveryReports", "regionPaging",
-                "groupedUndo", "adaptivePlan", "bulkRemoval", "bulkReplacement", "reusableSelections", "resultDetail"),
+                "groupedUndo", "adaptivePlan", "bulkRemoval", "bulkReplacement", "reusableSelections", "resultDetail", "regionMaps"),
             ["companionVersion"] = LiveOptions.Version, ["companionBuild"] = LiveOptions.BuildId,
             ["expectedProtocol"] = LiveEdits.Protocol, ["companionFingerprint"] = Local.Fingerprint,
             ["companionBuildRevision"] = Local.BuildRevision, ["companionCatalogRevision"] = Local.CatalogRevision,

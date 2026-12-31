@@ -52,7 +52,7 @@ internal static class StartupChecks
         Require(report.GetProperty("status").GetString() == "ready" && report.GetProperty("matched").GetBoolean() &&
             report.GetProperty("advertisedTools").GetInt32() == toolCount, "Ready build and discovery disagree");
         var features=report.GetProperty("companionFeatures").EnumerateArray().Select(f=>f.GetString()).ToArray();
-        Require(features.Contains("reusableSelections") && features.Contains("resultDetail"),
+        Require(features.Contains("reusableSelections") && features.Contains("resultDetail") && features.Contains("regionMaps"),
             "Startup omitted selection and detail capabilities");
         Require(report.GetProperty("expectedProtocol").GetInt32() == LiveEdits.Protocol &&
             report.GetProperty("modProtocol").GetInt32() == LiveEdits.Protocol, "Protocol mismatch");

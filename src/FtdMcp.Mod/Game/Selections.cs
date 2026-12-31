@@ -48,6 +48,7 @@ internal sealed partial class VesselInspector
     {
         if (actor==selectionOwner) return;
         selections.Clear();
+        regionMaps.Clear();
         selectionOwner=actor;
     }
 

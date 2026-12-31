@@ -66,6 +66,7 @@ Check("Receipt coalescing, proposal history and MCP diagnostics", ClientReliabil
 Check("Startup preserves previews and redacts bridge details", StartupChecks.Contract);
 Check("Rejected single and multipart previews preserve undo history",PlanChecks.RejectedPreviewHistory);
 Check("Bounded independent placement and configuration dispatch",PlanChecks.IndependentDispatch);
+Check("Occupancy masks and geometric contact against exhaustive search",SelectionChecks.VolumeSearch);
 Check("360-step staged preview, grouped verification, cancellation and selective undo",PlanChecks.Multi);
 Check("Interrupted uploads can be found, resumed and protected from stale cancellation",PlanChecks.UploadRecovery);
 Check("Cancellation and revocation immediately distinguish unsent work from in-flight changes",PlanChecks.CancellationReadback);
@@ -511,6 +512,10 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
             var fields=tools.Single(t=>t.GetProperty("name").GetString()==name).GetProperty("inputSchema").GetProperty("properties");
             if (name is "inspect_selection" or "refine_selection" or "release_selection" or "inspect_geometry")
                 Require(fields.TryGetProperty("selectionId",out _),name);
+            if (name=="inspect_region")
+                Require(fields.GetProperty("fit").GetProperty("maxItems").GetInt32()==3 &&
+                    fields.GetProperty("mode").GetProperty("enum").EnumerateArray().Any(m=>m.GetString()=="compare") &&
+                    fields.TryGetProperty("snapshotId",out _) && fields.TryGetProperty("fields",out _),"map schema");
             if (name is not ("release_selection" or "inspect_geometry"))
                 Require(fields.GetProperty("detail").GetProperty("enum").GetArrayLength()>=4,name);
         }

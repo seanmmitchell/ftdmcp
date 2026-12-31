@@ -45,7 +45,7 @@ public sealed partial class Reply
 public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
 {
     public const int Protocol = 7;
-    public static bool IsEngineering(string action) => action is
+    public static bool IsEngineering(string action) => action is "region_map" or
         "inspect_selection" or "refine_selection" or "release_selection" or
         "configure_vehicle" or "fit_propulsion" or "inspect_geometry" or "fair_hull" or "describe_block" or
         "move_assembly" or "mirror_edit" or "replace_assembly" or "capture_assembly" or "list_assemblies" or "stamp_assembly" or

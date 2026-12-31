@@ -6,6 +6,8 @@ The portable ZIP includes a self-contained companion and a mod compiler. Extract
 
 ## Changes in RC5
 
+- Use [inspect_region maps](GEOMETRY.md#find-space-with-a-saved-map) to search for empty boxes and compare snapshots across reconnects. The original detailed and selection reads remain available.
+
 - Independent structural placements and reversible local settings such as names, weapon limits and PID gains can share one scheduler dispatch. Each still has a separate native command or setting change, verification and undo record. Overlapping footprints, dependencies, guest proposals, pumps, automatic drive setup and changes to shared systems use the serial path.
 - Compare identical 96-step plans on fresh disposable copies with `MaxGroup` set to 1 and then 8. Restart after each settings change. Use `Measure-BulkEdit.ps1` with the same operations file for both runs. Test supported structural placements and name changes separately. Compare `Timing.Dispatches`, `Timing.LargestDispatch`, `Timing.FrameP95Ms`, `VerifiedRootsPerSecond` and final cells and settings. Check cancellation, one changed target and selective undo before relying on grouped behavior.
 
