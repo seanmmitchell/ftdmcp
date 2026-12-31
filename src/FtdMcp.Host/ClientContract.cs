@@ -11,7 +11,7 @@ namespace FtdMcp.Host;
 public static class ClientContract
 {
     public static IMcpServerBuilder WithBuilderContract(this IMcpServerBuilder server) =>
-        server.WithRequestFilters(filters =>
+        server.WithResources<BuilderGuide>().WithRequestFilters(filters =>
         {
             filters.AddListToolsFilter(next=>async (context,ct)=>
             {

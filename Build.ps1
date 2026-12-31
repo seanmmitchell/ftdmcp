@@ -58,12 +58,14 @@ try {
     if (!$CompanionOnly) {
         $files = @(
             'Install-Mod.cmd', 'Start-Voice.cmd', 'ftdmcp.example.json', 'tests/Measure-BulkEdit.ps1',
-            'README.md', 'USAGE.md', 'CONTRIBUTING.md', 'ENGINEERING.md', 'VEHICLES.md', 'GEOMETRY.md', 'ASSEMBLIES.md',
+            'README.md', 'AGENTS.md', 'USAGE.md', 'CONTRIBUTING.md', 'ENGINEERING.md', 'VEHICLES.md', 'GEOMETRY.md', 'ASSEMBLIES.md',
             'LIVE-EDITING.md', 'PLAN.md', 'CLIENT-RELIABILITY.md'
         )
         $manifest = Get-Content -LiteralPath 'src/FtdMcp.Mod/plugin.json' -Raw | ConvertFrom-Json
         $files += "RELEASE-$($manifest.version).md"
         Copy-Item -LiteralPath $files -Destination $stage
+        $skill = New-Item -ItemType Directory -Path (Join-Path $stage '.agents/skills/ftd-builder') -Force
+        Copy-Item -LiteralPath '.agents/skills/ftd-builder/SKILL.md' -Destination $skill.FullName
         $fleet = New-Item -ItemType Directory -Path (Join-Path $stage 'fleet')
         Copy-Item -LiteralPath 'fleet/designs.json','fleet/DESIGNS.md','fleet/gallery.html','fleet/Mistral.png' -Destination $fleet.FullName
     }
