@@ -7,6 +7,23 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 
+if (args.Contains("--shared") || args.Contains("--shared-worker"))
+{
+    if (args is not (["mcp","--shared"] or ["mcp","--shared","--demo"] or
+                     ["mcp","--shared-worker"] or ["mcp","--shared-worker","--demo"]))
+    {
+        Console.Error.WriteLine("Use ftdmcp mcp --shared [--demo].");
+        Environment.ExitCode=1;
+        return;
+    }
+    try { await SharedHost.Run(args[1]=="--shared-worker",args.Length==3); }
+    catch (Exception ex) { Console.Error.WriteLine(ex.Message); Environment.ExitCode=1; }
+    return;
+}
+await RunStandalone(args);
+
+static async Task RunStandalone(string[] args)
+{
 if (args is ["--version"])
 {
     Console.WriteLine(LiveOptions.BuildId);
@@ -30,7 +47,7 @@ if (args.FirstOrDefault() == "pack" && args.Length <= 3)
 }
 if (args.Contains("--help") || args.Any(arg => arg is not ("mcp" or "--http" or "--demo" or "--voice" or "--speak")))
 {
-    Console.WriteLine("ftdmcp [--demo] [--voice] [--speak]   |   ftdmcp mcp [--http] [--demo]");
+    Console.WriteLine("ftdmcp [--demo] [--voice] [--speak]   |   ftdmcp mcp [--http | --shared] [--demo]");
     Console.WriteLine("ftdmcp pack [game-directory [output-directory]]");
     Console.WriteLine("ftdmcp install   |   Install this release's mod after the game is closed");
     Console.WriteLine("ftdmcp --version");
@@ -93,3 +110,4 @@ try
 }
 catch (OperationCanceledException) { }
 finally { stop.Cancel(); }
+}

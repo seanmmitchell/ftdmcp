@@ -15,12 +15,21 @@ public static class Wire
     public static string Endpoint => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FtdMcp", "session");
 
-    public static void Write<T>(Stream stream, T value)
+    public static void Write<T>(Stream stream, T value) => Encode(stream,value);
+
+    // Probe chunk sizes without copying the serialized packet to a second buffer.
+    public static long PacketSize<T>(T value) => Encode(null,value);
+
+    private static long Encode<T>(Stream? stream,T value)
     {
         using var buffer = new MemoryStream();
         new DataContractJsonSerializer(typeof(T)).WriteObject(buffer, value);
-        stream.Write(BitConverter.GetBytes(checked((int)buffer.Length)), 0, 4);
-        buffer.WriteTo(stream);
+        if (stream!=null)
+        {
+            stream.Write(BitConverter.GetBytes(checked((int)buffer.Length)), 0, 4);
+            buffer.WriteTo(stream);
+        }
+        return buffer.Length+4;
     }
 
     public static byte[] ReadExactly(Stream stream, int count)

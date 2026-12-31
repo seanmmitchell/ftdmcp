@@ -42,7 +42,7 @@ public sealed partial class Reply
     public string[]? PendingEdits { get; set; }
 }
 
-public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
+public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal, Func<int>? clock=null)
 {
     public const int Protocol = 7;
     public static bool IsEngineering(string action) => action is
@@ -65,7 +65,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         public string? Requester;
         public long Next, Submitted, MaterialRetryAt;
         public TimingWindow? Timing;
-        public int Checked;
+        public int Checked,PreviewTouched;
         public int ScanAt;
         public bool BudgetYielded;
         public EditStep[]? Checkpoint;
@@ -255,6 +255,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
                 r.Remove!=null && r.Replace!=null || r.RequestHost || r.Requester!=null))
                 return Reply.Fail("Choose one selector for a local preview. Guests must propose explicit operations.");
             SyncActor();
+            ExpirePreviews(onRequest:true);
             stagedHashes=null;
             if (r.Part!=null || r.Parts!=null)
             {
@@ -539,6 +540,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
 
     private Reply PreviewSummary(Batch b,int offset=0,bool summary=false)
     {
+        b.PreviewTouched=Now();
         var result=Result(b.Receipt,b.PreviewId,summary,offset);
         if (b.Receipt.Status=="preparing")
         {
@@ -659,6 +661,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         }
         while (b.Checked<b.Order.Length && timer.ElapsedMilliseconds<milliseconds);
         b.Receipt.Status=b.Checked==b.Order.Length ? "preview" : "preparing";
+        if (b.Receipt.Status=="preview") b.PreviewTouched=Now();
     }
 
     private static bool Essential(EditOp op)

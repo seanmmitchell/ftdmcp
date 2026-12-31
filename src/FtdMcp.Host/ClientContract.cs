@@ -15,12 +15,21 @@ public static class ClientContract
         {
             filters.AddListToolsFilter(next=>async (context,ct)=>
             {
-                var result=await next(context,ct);
-                result.Tools=result.Tools.Select(Describe).ToList();
-                return result;
+                IdleMemory.Begin();
+                try
+                {
+                    var result=await next(context,ct);
+                    result.Tools=result.Tools.Select(Describe).ToList();
+                    return result;
+                }
+                finally { IdleMemory.End(); }
             });
             filters.AddCallToolFilter(next=>async (context,ct)=>
-                Report(context.Params?.Name??"",await next(context,ct)));
+            {
+                IdleMemory.Begin();
+                try { return Report(context.Params?.Name??"",await next(context,ct)); }
+                finally { IdleMemory.End(); }
+            });
         });
 
     // Don't mutate the SDK's shared tool object. Concurrent HTTP requests can use it.

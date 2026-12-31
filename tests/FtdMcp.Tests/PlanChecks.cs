@@ -126,6 +126,63 @@ internal static class PlanChecks
         Must(result.Ok,result.Message);
         return result;
     }
+    public static void IdlePreviews()
+    {
+        var options=LiveOptions.Current;
+        int previous=options.PreviewIdleMinutes;
+        try
+        {
+            options.PreviewIdleMinutes=1;
+            int now=int.MaxValue-30000;
+            var port=new TestPort();
+            var e=new LiveEdits(port,new ReceiptStore(null),()=>now);
+            Reply Prepare(string id,int cell)
+            {
+                var request=R("preview_edit",id);
+                request.Operations=[Op(cell)];
+                var reply=e.Execute(request);
+                Must(reply.Ok && reply.PreviewId!=null,reply.Message);
+                return reply;
+            }
+            Apply(e,Prepare("submitted",0));
+            var stale=Prepare("stale",1);
+            Prepare("reviewed",2);
+            var before=e.Execute(R("edit_status","capacity")).Capacity;
+            now=unchecked(now+40000);
+            Must(e.Execute(R("verify_edit","reviewed")).Ok,"review failed");
+            now+=21000;
+            e.Tick(100);
+            Must(e.Execute(R("edit_status","capacity")).Capacity>before,"idle draft still charged");
+            Must(e.Execute(R("verify_edit","reviewed")).Ok,"review failed to renew draft");
+            var apply=R("apply_edit","stale");
+            apply.PreviewId=stale.PreviewId;
+            apply.ConfirmSession=apply.EditApproved=true;
+            Must(!e.Execute(apply).Ok && !e.Execute(R("verify_edit","stale")).Ok,"expired preview accepted");
+            e.Tick(100);
+            Must(e.Execute(R("verify_edit","submitted")).Receipt?.Status=="verified","submitted work lost");
+            var undo=R("undo_edit","undo");
+            undo.PreviewOnly=true;
+            undo.OriginalId="submitted";
+            Must(e.Execute(undo).Ok,"undo lost");
+
+            port.SlowUntil=100;
+            var slow=R("preview_edit","slow");
+            slow.Operations=Enumerable.Range(5,30).Select(Op).ToArray();
+            Must(e.Execute(slow).Receipt?.Status=="preparing","expected ongoing preparation");
+            now+=61000;
+            e.Tick(500);
+            Must(e.Execute(R("verify_edit","slow")).Ok,"expired during preflight");
+            options.PreviewIdleMinutes=0;
+            now+=120000;
+            e.Tick();
+            Must(e.Execute(R("verify_edit","slow")).Ok,"expiry disabled");
+            options.PreviewIdleMinutes=1;
+            now+=61000;
+            Must(!e.Execute(R("verify_edit","slow")).Ok,"missed expiry between ticks");
+        }
+        finally { options.PreviewIdleMinutes=previous; }
+    }
+
     public static void RejectedPreviewHistory()
     {
         var options=LiveOptions.Current;

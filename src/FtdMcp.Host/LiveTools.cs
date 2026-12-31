@@ -13,6 +13,15 @@ public sealed partial class BuilderTools
 {
     // Keep false, zero and empty collections. Absent optional fields would otherwise
     // be repeated as null for every block, operation and receipt in an MCP response.
+    // DataJson already contains JSON. Validate and write it directly into the reply.
+    private sealed class NativeData : JsonConverter<string>
+    {
+        public override string Read(ref Utf8JsonReader reader,Type type,JsonSerializerOptions options)
+            => throw new NotSupportedException();
+        public override void Write(Utf8JsonWriter writer,string value,JsonSerializerOptions options)
+            => writer.WriteRawValue(value);
+    }
+
     private static readonly JsonSerializerOptions OutputOptions = new()
     {
         DefaultIgnoreCondition=JsonIgnoreCondition.WhenWritingNull,
@@ -21,18 +30,20 @@ public sealed partial class BuilderTools
             Modifiers={ info=>
             {
                 if (info.Type==typeof(Reply))
-                    info.Properties.Remove(info.Properties.Single(p=>p.Name==nameof(Reply.DataJson)));
+                {
+                    var data=info.Properties.Single(p=>p.Name==nameof(Reply.DataJson));
+                    data.Name="Data";
+                    data.CustomConverter=new NativeData();
+                }
             } }
         }
     };
 
     private static string Output(Reply result, Action<JsonObject>? extract=null)
     {
-        if (result.DataJson==null) return JsonSerializer.Serialize(result,OutputOptions);
-        var data=JsonNode.Parse(result.DataJson);
-        if (data is JsonObject obj) extract?.Invoke(obj);
+        if (extract==null || result.DataJson==null) return JsonSerializer.Serialize(result,OutputOptions);
         var json=JsonSerializer.SerializeToNode(result,OutputOptions)!;
-        json["Data"]=data;
+        if (json["Data"] is JsonObject obj) extract(obj);
         return json.ToJsonString();
     }
 
@@ -123,9 +134,7 @@ public sealed partial class BuilderTools
             foreach (var chunk in operations.Chunk(size))
             {
                 request.Operations=chunk;
-                using var buffer=new MemoryStream();
-                Wire.Write(buffer,request);
-                if (buffer.Length>960*1024) { fits=false; break; }
+                if (Wire.PacketSize(request)>960*1024) { fits=false; break; }
             }
             if (fits) break;
             if (size==1) return Output(Reply.Fail("One operation exceeds the bridge payload limit."));

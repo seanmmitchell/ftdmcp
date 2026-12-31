@@ -55,6 +55,7 @@ Check("assembly moves, stamps and safety",AssemblyChecks.Run);
 Check("orthographic rendering, fairing and orientation",GeometryChecks.Verify);
 Check("native batch conflicts, safe undo, actor scope and stale previews", LiveChecks.Collaboration);
 Check("Receipt coalescing, proposal history and MCP diagnostics", ClientReliabilityChecks.Verify);
+Check("Idle previews release capacity while reviewed and submitted plans survive",PlanChecks.IdlePreviews);
 Check("Rejected single and multipart previews preserve undo history",PlanChecks.RejectedPreviewHistory);
 Check("360-step staged preview, grouped verification, cancellation and selective undo",PlanChecks.Multi);
 Check("Interrupted uploads can be found, resumed and protected from stale cancellation",PlanChecks.UploadRecovery);
@@ -642,6 +643,8 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         if (child.ExitCode != 0) Console.Error.WriteLine(errors.Result);
     }
 });
+Check("Concurrent shared MCP clients, disconnect, idle shutdown and cold restart",
+    ()=>SharedHostChecks.Run(stdioTools).GetAwaiter().GetResult());
 if (args.Contains("--http") || args.Contains("--http-live"))
 {
     bool live = args.Contains("--http-live");
