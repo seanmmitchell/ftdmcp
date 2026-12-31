@@ -36,7 +36,7 @@ Use a fresh folder for each upgrade. Windows keeps an active companion executabl
 
 Stdio and loopback HTTP use one tool schema and one result filter. Tool discovery describes input fields, including coordinates, units, accepted choices and the purpose of approval flags. The inspection tools that also control trial state are marked as mixed operations. Use the read mode to leave a trial alone.
 
-The first text block retains the original JSON response. For replies with `Ok`, the result also contains a compact `structuredContent` object. Rejected requests set MCP `isError` and include guidance. Check the receipt status separately. A pending or partial batch can be a successful MCP request. A timeout or unknown outcome is never permission to replay a write.
+The first text block retains the original JSON response. For replies with `Ok`, the result also contains a `structuredContent` object with compact status fields and the same original response under `reply`. Clients that show only structured output can read ship rows, `Data`, `Suggested` and receipts there. Rejected requests set MCP `isError` and include guidance. Check the receipt status separately. A pending or partial batch can be a successful MCP request. A timeout or unknown outcome is never permission to replay a write.
 
 `inspect_construct` and `edit_status` include the same compatibility fields under `structuredContent.compatibility` alongside companion features. Use `startup_check` when sharing diagnostics. It omits player paths, session data and live ship details.
 

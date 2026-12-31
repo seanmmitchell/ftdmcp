@@ -487,6 +487,9 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         {
             var result = Rpc("tools/call", new { name, arguments });
             var text = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+            using (var original = JsonDocument.Parse(text))
+                Require(JsonElement.DeepEquals(result.GetProperty("structuredContent").GetProperty("reply"), original.RootElement),
+                    name + " structured reply differs from its text");
             return JsonSerializer.Deserialize<Reply>(text)!;
         }
         var init = Rpc("initialize",new { protocolVersion = "2025-11-25", capabilities = new {}, clientInfo = new { name = "test", version = "1" } });

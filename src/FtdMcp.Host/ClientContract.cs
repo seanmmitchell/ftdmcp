@@ -376,6 +376,9 @@ public static class ClientContract
                 summary["nextAction"]=diagnostics["guidance"]!.GetValue<string>();
             summary["compatibility"]=diagnostics;
         }
+        // Some clients show the model only structured content. Without the original
+        // reply they lose ship rows, component readings, suggestions and receipts.
+        summary["reply"]=JsonNode.Parse(data.GetRawText());
         result.StructuredContent=JsonSerializer.SerializeToElement(summary);
         return result;
     }

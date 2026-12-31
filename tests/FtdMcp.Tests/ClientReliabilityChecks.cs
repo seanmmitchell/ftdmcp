@@ -165,6 +165,14 @@ internal static class ClientReliabilityChecks
             new TextContentBlock { Text="""{"Ok":false,"Message":"invalid"}""" }]});
         Require(failed.IsError==true && failed.StructuredContent!.Value.TryGetProperty("nextAction",out _)
             && ((TextContentBlock)failed.Content[0]).Text.Contains("invalid"),"MCP client missed rejection");
+        Require(failed.StructuredContent!.Value.GetProperty("reply").GetProperty("Message").GetString()=="invalid",
+            "structured rejection lost the original reply");
+        const string listing="""{"Ok":true,"Ships":[{"ShipId":"live","Name":"Twin"}],"NextOffset":6,"Data":{"Rows":[1,2]}}""";
+        var listed=ClientContract.Report("list_ships",new CallToolResult {Content=[new TextContentBlock { Text=listing }]});
+        using (var original=JsonDocument.Parse(listing))
+            Require(JsonElement.DeepEquals(listed.StructuredContent!.Value.GetProperty("reply"),original.RootElement) &&
+                listed.StructuredContent!.Value.GetProperty("nextOffset").GetInt32()==6 &&
+                ((TextContentBlock)listed.Content[0]).Text==listing,"structured-only client lost ship rows");
         var rejectedReview=ClientContract.Report("review_ship",new CallToolResult {Content=[
             new TextContentBlock { Text=JsonSerializer.Serialize(Reply.Fail("invalid limits")) }]});
         Require(rejectedReview.IsError==true,"rejection with null offset and cursor");
