@@ -79,6 +79,16 @@ internal static class SharedHostChecks
         await Task.Delay(2400);
         await b.Inspect("inspect_construct");
         b.Close();
+
+        // Reconnect during the grace period. Its original shutdown deadline must be cancelled.
+        using (var returning=new Client())
+        {
+            if (await returning.Initialize(expected)!=worker.Id)
+                throw new Exception("Worker did not survive its idle grace period.");
+            await Task.Delay(2400);
+            await returning.Inspect("search_blocks");
+            // Disposing without an orderly stdin close also needs to start a fresh countdown.
+        }
         if (!worker.WaitForExit(10000)) throw new Exception("Worker survived its idle deadline.");
         using var c=new Client();
         using var restarted=Process.GetProcessById(await c.Initialize(expected));

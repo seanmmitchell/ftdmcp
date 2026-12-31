@@ -78,7 +78,7 @@ The worker exits **60 seconds after the last relay disconnects**. An open chat c
 
 The worker does not replay interrupted requests. If the connection drops during an edit, reconnect and check the original operation with `verify_edit`. Live plans and approvals belong to the game. See [preview expiry](LIVE-EDITING.md#apply-a-reviewed-change).
 
-After 30 seconds without tool calls or discovery, the companion checks its managed heap. It requests compaction at 128 MiB, or at 64 MiB under high system memory pressure, at most once every five minutes. The game keeps its own garbage collection policy.
+The companion checks its managed heap once tool calls and discovery have been quiet for 30 seconds and at least five minutes have passed since its last requested compaction. It requests compaction at 128 MiB, or at 64 MiB under high system memory pressure. The game keeps its own garbage collection policy.
 
 ### Use F8
 

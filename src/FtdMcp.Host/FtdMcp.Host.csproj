@@ -5,6 +5,7 @@
     <AssemblyName>ftdmcp</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="FtdMcp.Tests" />
     <ProjectReference Include="../FtdMcp.Core/FtdMcp.Core.csproj" />
     <EmbeddedResource Include="../../fleet/designs.json" LogicalName="fleet.json" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />

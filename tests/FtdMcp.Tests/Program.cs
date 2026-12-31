@@ -55,6 +55,12 @@ Check("assembly moves, stamps and safety",AssemblyChecks.Run);
 Check("orthographic rendering, fairing and orientation",GeometryChecks.Verify);
 Check("native batch conflicts, safe undo, actor scope and stale previews", LiveChecks.Collaboration);
 Check("Receipt coalescing, proposal history and MCP diagnostics", ClientReliabilityChecks.Verify);
+Check("Idle cleanup waits for both the quiet period and the previous collection cooldown",()=>
+{
+    Require(IdleMemory.CheckAt(1000,0)==31000);
+    Require(IdleMemory.CheckAt(40000,331000)==331000);
+    Require(IdleMemory.CheckAt(330000,331000)==360000);
+});
 Check("Idle previews release capacity while reviewed and submitted plans survive",PlanChecks.IdlePreviews);
 Check("Rejected single and multipart previews preserve undo history",PlanChecks.RejectedPreviewHistory);
 Check("360-step staged preview, grouped verification, cancellation and selective undo",PlanChecks.Multi);

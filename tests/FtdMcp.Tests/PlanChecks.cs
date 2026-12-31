@@ -166,6 +166,28 @@ internal static class PlanChecks
             undo.OriginalId="submitted";
             Must(e.Execute(undo).Ok,"undo lost");
 
+            Request Part(int index)
+            {
+                var r=R("preview_edit","multipart-idle");
+                r.Part=index;
+                r.Parts=2;
+                r.Operations=[Op(index+3)];
+                return r;
+            }
+            Must(e.Execute(Part(0)).Staged==1,"initial stage failed");
+            var original=e.Execute(Part(1));
+            Must(original.PreviewId!=null,"multipart preview failed");
+            now+=59000;
+            Must(e.Execute(Part(0)).Staged==1,"retry stage failed");
+            now+=2000;
+            Must(e.Execute(Part(1)).PreviewId==original.PreviewId,"matching retry expired between parts");
+            now+=59000;
+            var changed=Part(0);
+            changed.Operations=[Op(10)];
+            Must(!e.Execute(changed).Ok,"changed retry accepted");
+            now+=2000;
+            Must(!e.Execute(R("verify_edit","multipart-idle")).Ok,"changed retry extended preview lifetime");
+
             port.SlowUntil=100;
             var slow=R("preview_edit","slow");
             slow.Operations=Enumerable.Range(5,30).Select(Op).ToArray();

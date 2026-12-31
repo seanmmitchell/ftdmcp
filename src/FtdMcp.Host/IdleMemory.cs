@@ -8,7 +8,11 @@ internal static class IdleMemory
     private const long MiB=1024*1024;
     private static readonly Timer timer;
     private static int active;
-    private static long lastActivity,nextCollection;
+    private static long checkAt,nextCollection;
+
+    // A burst during cooldown still needs a check even if this is the last call for hours.
+    internal static long CheckAt(long lastActivity,long nextAllowed) =>
+        Math.Max(lastActivity+QuietMs,nextAllowed);
 
     static IdleMemory()
     {
@@ -26,8 +30,9 @@ internal static class IdleMemory
         lock (timer)
         {
             if (--active!=0) return;
-            lastActivity=Environment.TickCount64;
-            if (lastActivity>=nextCollection) timer.Change(QuietMs,Timeout.Infinite);
+            long now=Environment.TickCount64;
+            checkAt=CheckAt(now,nextCollection);
+            timer.Change(checkAt-now,Timeout.Infinite);
         }
     }
 
@@ -36,7 +41,14 @@ internal static class IdleMemory
         lock (timer)
         {
             long now=Environment.TickCount64;
-            if (active!=0 || now-lastActivity<QuietMs || now<nextCollection) return;
+            if (active!=0 || checkAt==0) return;
+            if (now<checkAt)
+            {
+                // An earlier callback may already be queued when a new request resets the timer.
+                timer.Change(checkAt-now,Timeout.Infinite);
+                return;
+            }
+            checkAt=0;
             var info=GC.GetGCMemoryInfo();
             long heap=Math.Max(info.TotalCommittedBytes,GC.GetTotalMemory(false));
             if (heap<64*MiB || heap<128*MiB && info.MemoryLoadBytes<info.HighMemoryLoadThresholdBytes) return;
