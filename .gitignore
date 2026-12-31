@@ -8,7 +8,9 @@ artifacts/
 *.suo
 .idea/
 .vscode/
-.codex/
+.codex/*
+!.codex/agents/
+.evidence/
 TestResults/
 *.log
 *.tmp
