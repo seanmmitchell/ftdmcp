@@ -68,6 +68,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal, Func
         public TimingWindow? Timing;
         public int Checked,PreviewTouched;
         public int ScanAt;
+        public int GroupLimit; // Smaller retry after a refused group. Zero uses the scheduler's target.
         public bool BudgetYielded;
         public EditStep[]? Checkpoint;
         public double Estimate;

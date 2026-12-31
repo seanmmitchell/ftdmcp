@@ -269,12 +269,13 @@ public sealed partial class LiveEdits
             if (!undo && b.Requester==null && targetGroup>1 && op.Action is "place" or "configure" &&
                 port is IIndependentEditPort independent && DispatchIndependent(b,pos,spent,now,timer,budgetMs,independent))
                 return true;
+            int limit=b.GroupLimit>0 ? Math.Min(b.GroupLimit,targetGroup) : targetGroup;
             if (!undo && b.Requester==null && port is ILiveGroupPort groups && op.Action is "remove" or "replace" &&
-                op.ExpectedBlock!=null && targetGroup>1)
+                op.ExpectedBlock!=null && limit>1)
             {
                 var list=new List<int> { i };
                 double proposed=spent+steps[i].Cost;
-                for (int p=pos+1;p<b.Order.Length && list.Count<targetGroup;p++)
+                for (int p=pos+1;p<b.Order.Length && list.Count<limit;p++)
                 {
                     if (timer.ElapsedMilliseconds>=budgetMs) break;
                     int n=b.Order[p];
@@ -298,6 +299,15 @@ public sealed partial class LiveEdits
                         return true;
                     }
                     foreach (int n in list) steps[n].Status="queued";
+                    // Each dispatch waits about a second for FtD's connectivity pass, however many blocks it
+                    // holds. Offer half as many on the next frame. Never repeat the search within this one.
+                    if (list.Count>2)
+                    {
+                        b.GroupLimit=(list.Count+1)/2;
+                        b.ScanAt=pos;
+                        b.BudgetYielded=true;
+                        return changed;
+                    }
                 }
             }
             Set(steps[i],"submitted","Awaiting host confirmation.");
@@ -316,6 +326,7 @@ public sealed partial class LiveEdits
     {
         if (indices.Length!=results.Length) throw new InvalidOperationException("Uncertain native dispatch. Inspect all targets.");
         b.Timing?.Sent(results);
+        b.GroupLimit=0;
         b.Submitted=now;
         for(int j=0;j<indices.Length;j++)
         {

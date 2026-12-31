@@ -87,9 +87,14 @@ internal static partial class PlanChecks
             return new() {Status="reversed"};
         }
         public int? GroupPumpLimit;
+        public Func<EditOp[],bool>? RefuseGroup;
+        public readonly List<(int Size,bool Refused)> Offers=new();
         public bool TrySubmitGroup(string ship,EditOp[] ops,string[] keys,out EditStep[] results,int? maxPumps)
         {
             GroupPumpLimit=maxPumps;
+            bool refused=RefuseGroup?.Invoke(ops)==true;
+            Offers.Add((ops.Length,refused));
+            if (refused) { results=[]; return false; }
             Must(ops.All(o=>o.ExpectedBlock==FreezeBlock(ship,o)),"unfrozen native targets");
             Groups++;
             results=ops.Select((o,i)=>Submit(ship,o,keys[i])).ToArray();
@@ -333,6 +338,66 @@ internal static partial class PlanChecks
         engine.Tick(100);
         Must(port.UndoGroups==1 && port.Reversed.Count==stop,"native inverse was not called exactly once");
         Console.WriteLine($"360 targets, {port.Groups-1} grouped calls and {359-port.Applied.Take(359).Distinct().Count()} duplicate writes. Cancellation settled {stop} targets.");
+    }
+    public static void GroupRetry()
+    {
+        var options=LiveOptions.Current;
+        var prior=(options.MaxGroup,options.AdaptiveBudget);
+        try
+        {
+            options.AdaptiveBudget=false;
+            options.MaxGroup=32;
+            (TestPort Port,Reply Result,int MostOffers) Run(int count,Func<EditOp[],bool> refuse,Action<LiveEdits,int>? during=null)
+            {
+                var port=new TestPort { RefuseGroup=refuse };
+                var engine=new LiveEdits(port,new ReceiptStore(null));
+                var request=R("preview_edit","swap");
+                request.Operations=Enumerable.Range(0,count).Select(Op).ToArray();
+                Apply(engine,engine.Execute(request));
+                int most=0;
+                for (int i=0;i<600;i++)
+                {
+                    int before=port.Offers.Count;
+                    engine.Tick(1000);
+                    most=Math.Max(most,port.Offers.Count-before);
+                    during?.Invoke(engine,i);
+                    var reply=engine.Execute(R("verify_edit","swap"));
+                    if (reply.Receipt?.Status!="pending") return (port,reply,most);
+                }
+                throw new Exception("Swap stalled");
+            }
+            void Complete((TestPort Port,Reply Result,int MostOffers) run,int count)
+            {
+                Must(run.Result.Receipt?.Counts?["verified"]==count && run.Port.Applied.SequenceEqual(Enumerable.Range(0,count)),
+                    "a refused group lost, repeated or reordered a step");
+                Must(run.MostOffers<=1,"repeated a group search within one frame");
+                var offers=run.Port.Offers;
+                for (int i=1;i<offers.Count;i++)
+                    if (offers[i-1] is {Refused:true,Size:>2} last)
+                        Must(offers[i].Size==(last.Size+1)/2,"did not halve a refused group");
+            }
+
+            // One pair that cannot go together used to send every block before it alone.
+            var pair=Run(64,ops=>ops.Any(o=>o.Cell[2]==30) && ops.Any(o=>o.Cell[2]==31));
+            Complete(pair,64);
+            Must(pair.Result.Timing is {Dispatches:<=8,LargestDispatch:>=16},$"small groups remained: {pair.Result.Timing?.Dispatches}");
+
+            var small=Run(64,ops=>ops.Length>8);
+            Complete(small,64);
+            Must(small.Result.Timing is {Dispatches:<=9,LargestDispatch:8},"a smaller safe group was not used");
+            // The full size is offered again after each dispatch.
+            Must(small.Port.Offers.Count(o=>o.Size==32)>=4,"kept a reduced group size");
+
+            var never=Run(9,_=>true);
+            Complete(never,9);
+            Must(never.Result.Timing is {Dispatches:9,LargestDispatch:1} && never.Port.Groups==0,"no serial fallback");
+
+            // Cancelling between two offers must leave every step unsent.
+            var stopped=Run(64,_=>true,(engine,tick)=>{ if (tick==0) Must(engine.Execute(R("cancel_edit","swap")).Ok,"cancel between offers"); });
+            Must(stopped.Port.Sent==0 && stopped.Result.Receipt?.Counts?["cancelled"]==64,"a retry survived cancellation");
+            Console.WriteLine($"64 swaps with one inseparable pair: {pair.Result.Timing!.Dispatches} dispatches, largest {pair.Result.Timing.LargestDispatch}.");
+        }
+        finally { (options.MaxGroup,options.AdaptiveBudget)=prior; }
     }
     public static void UploadRecovery()
     {

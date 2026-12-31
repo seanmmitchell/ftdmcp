@@ -79,6 +79,7 @@ Check("Rejected single and multipart previews preserve undo history",PlanChecks.
 Check("Bounded independent placement and configuration dispatch",PlanChecks.IndependentDispatch);
 Check("Occupancy masks and geometric contact against exhaustive search",SelectionChecks.VolumeSearch);
 Check("360-step staged preview, grouped verification, cancellation and selective undo",PlanChecks.Multi);
+Check("Refused swap groups halve on later frames without losing or repeating steps",PlanChecks.GroupRetry);
 Check("Interrupted uploads can be found, resumed and protected from stale cancellation",PlanChecks.UploadRecovery);
 Check("Cancellation and revocation immediately distinguish unsent work from in-flight changes",PlanChecks.CancellationReadback);
 Check("Material retries preserve priority without rescanning unfunded steps after every dispatch",PlanChecks.MaterialRescan);
