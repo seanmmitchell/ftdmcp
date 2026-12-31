@@ -11,7 +11,7 @@ Use a matching 0.7.0 mod and companion. The local bridge and multiplayer proposa
 | Find drive settings | `describe_block` and `inspect_region` | Check locks, actual control modes and local root cells. |
 | Plan changes | `configure_vehicle`, `fit_propulsion` or `preview_edit` | Review the settings, linked changes, budget and permissions. |
 | Submit reviewed work | `apply_edit` | Use the original operation and preview IDs. Keep submitted work under the same ID. |
-| Track progress | `verify_edit` | For a short result use `summary=true`. Use `summary=false` for paged steps. |
+| Track progress | `verify_edit` | Use `detail="summary"` for counts, `exceptions` for problems or `full` for paged steps. |
 | Read missed recoveries | `edit_status` | Keep the returned cursor for the next call with the same filter. |
 | Cancel or undo | `cancel_preview` or `undo_edit` | Cancellation stops unsent work. Preview undo eligibility before reversing a group. |
 
@@ -22,6 +22,47 @@ Stdio and loopback HTTP use one tool schema and one result filter. Tool discover
 The first text block retains the original JSON response. For replies with `Ok`, the result also contains a compact `structuredContent` object. Rejected requests set MCP `isError` and include guidance. Check the receipt status separately. A pending or partial batch can be a successful MCP request. A timeout or unknown outcome is never permission to replay a write.
 
 `inspect_construct` and `edit_status` report the companion build, mod build, protocol, tool count and companion features. If the client still sees a stale list, reconnect the MCP client and request tool discovery again. A capability in discovery describes the companion. Check the loaded mod match and the selected vehicle before planning work.
+
+## Reuse a selection
+
+Use the RC5 companion and mod together. Check for `reusableSelections` and `resultDetail` in compatibility reporting and verify the build match. The live Designer supplies the selections. The demo supports discovery and simulated receipts.
+
+1. Call `inspect_region` with `{"shipId":"ship","min":[0,0,0],"max":[95,19,0],"query":"metal beam"}`. Large results include `Selection.SelectionId` in text and `selectionId` in structured output. Add `"detail":"summary"` to get an ID even for a small or empty result.
+2. Use `refine_selection` with the original ID and the following filter. Each box excludes every beam it touches, even when the anchor lies outside.
+
+   ```json
+   {
+     "shipId":"ship",
+     "selectionId":"sel_A",
+     "filter":{"exclude":[
+       {"min":[11,2,0],"max":[16,4,0]},
+       {"min":[59,11,0],"max":[64,13,0]}
+     ]}
+   }
+   ```
+
+3. Check the new ID with `inspect_selection` and `{"shipId":"ship","selectionId":"sel_B","sample":3}`. In `inspect_geometry`, pass that ID with a plan, profile or section. The separate mask uses `*` for members and `!` for exceptions. The image uses white and pink. Clipping never trims membership.
+4. Use `preview_edit` with `{"shipId":"ship","replace":{"selectionId":"sel_B","withBlock":"<installed GUID>"}}` or `"remove":{"selectionId":"sel_B"}`. Review the operation before applying. An ID confers no permissions. Guest proposals still require explicit operations.
+
+`inspect_damage` also creates selections. Destroyed blocks and missing baseline anchors remain distinct read-only entries. For an all-grid survey, choose one `filter.grid` before spatial filtering or editing. Local coordinates are inclusive. A `bounds` filter matches any occupied cell unless `fullyContained=true`. A source region that clips a block requires a fresh, wider scan before editing. Other filters include `kind` (`blockRoot`, `destroyed` or `missing`), exact `block` name or GUID, `material` (native armor material or `unknown`), `structural`, `rotation`, `minimumHealthPercent`, `excludeProtected` (reserved passages and locked drives) and `validOnly` (drop current exceptions). To combine two compatible selections, use `mode` of `union`, `intersection` or `subtract` with `otherSelectionId` in place of the filter.
+
+IDs belong to the current Designer builder and live ship. Clients reconnecting to the same session share them. A builder change, session reset or reload invalidates them. Each expires five minutes after creation. The store holds up to 24 sets or 196,608 footprint cells, evicting older sets first. Each set is limited to 8,192 members and 65,536 footprint cells. A larger result gets no partial ID. Narrow the search or page the original tool with `detail="full"`. The existing native edit limit of 8,192 occupied cells still applies.
+
+New matches never join an existing set. A changed or replaced member blocks preview. Reinspect exceptions, explicitly refine or search again. Use `release_selection` with the ship and selection IDs to free a set early. Derived sets and reviewed previews keep their own lifetimes. Preview retries reuse the frozen plan. Dispatch still checks each target.
+
+## Choose response detail
+
+The default `auto` view summarizes more than one page or more than 16 KiB of encoded inline data before pagination. The configured page defaults to 24. Live readback caps pages at 16 and damage reads at 24. Size checks use game-side JSON for inspection data and serialized receipt and plan data for edits. Transport envelopes, warnings and metadata can add bytes.
+
+| Mode | Use |
+| --- | --- |
+| `summary` | Read totals, reason counts and at most three exception examples. |
+| `exceptions` | Page affected rows only. Repeat the returned `viewRevision` on subsequent calls. Restart at offset zero if it changes. |
+| `full` | Read detailed pages with `NextOffset`. This also requests current readback for eligible completed live steps. |
+
+Text uses `Display` and structured output uses `detailUsed`, `total`, `returned`, `detailsOmitted`, `exceptionTotal` and `readTool`. Totals cover the whole set. `liveReadback` indicates that the page attempted fresh checks. Read each step's current status. For omitted rows call `inspect_selection` by ship and selection ID or `verify_edit` by operation ID. For an unsubmitted undo estimate repeat `undo_edit` with `previewOnly=true`. Changing the display never requires another write.
+
+Clients previously relying on omission to enumerate rows should explicitly request `detail="full"` from the first page. Legacy region page tokens and positive offsets still request pages. Explicit `verify_edit(summary=true)` and `summary=false` retain their original behavior. Choose either `summary` or `detail`. With neither, `CompactProgress=true` prefers summaries for progress reads. For large exception lists use `detail="exceptions"`, even if the first summary contains only a few examples.
 
 ## Recover an interrupted upload
 

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/seanmmitchell/ftdmcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/seanmmitchell/ftdmcp/actions/workflows/ci.yml) · [Releases](https://github.com/seanmmitchell/ftdmcp/releases) · [MIT](LICENSE)
 
-Build and edit ships in **From the Depths** Designer with a local MCP client, the command line, or F8 voice commands. A C# mod runs inside the game. A Windows companion exposes 47 [Model Context Protocol](https://modelcontextprotocol.io/) tools to clients such as Codex and Claude Desktop.
+Build and edit ships in **From the Depths** Designer with a local MCP client, the command line, or F8 voice commands. A C# mod runs inside the game. A Windows companion exposes 50 [Model Context Protocol](https://modelcontextprotocol.io/) tools to clients such as Codex and Claude Desktop.
 
 > Preview two sleek frigates. Keep the first as a reference. On the second, show me how the outer propellers could help it turn while preserving a 20% power reserve. Wait for approval before making changes.
 
@@ -10,7 +10,7 @@ Choose from [18 starter ships](fleet/DESIGNS.md), including [three submarines](f
 
 ![Mistral cruiser deck plan and side profile](fleet/Mistral.png)
 
-**0.7.0 RC4** targets Windows x64, FtD 4.4.5 and bridge protocol 7. This is an unofficial release candidate. Use disposable copies for live trials. In-game performance, adaptive steering under load and two-player behavior still need [live validation](PLAN.md).
+**0.7.0 RC5** targets Windows x64, FtD 4.4.5 and bridge protocol 7. This is an unofficial release candidate. Use disposable copies for live trials. In-game performance, adaptive steering under load and two-player behavior still need [live validation](PLAN.md).
 
 ## Try it without the game
 
@@ -24,7 +24,7 @@ Type `build a new sleek cruiser`, `make it wider`, `inspect`, then `build it`. T
 
 ## Build and install on Windows
 
-**Using a release ZIP?** Download the Windows ZIP and its `.sha256` file from [Releases](https://github.com/seanmmitchell/ftdmcp/releases). Compare the hash with `Get-FileHash .\FtdMcp-0.7.0-rc4-win-x64.zip` using the filename for your version. Extract into a fresh writable folder. Follow steps 1, 3 and 4 below. The first install compiles the mod locally using the bundled compiler and your own game files. No separate SDK is needed for that route.
+**Using a release ZIP?** Download the Windows ZIP and its `.sha256` file from [Releases](https://github.com/seanmmitchell/ftdmcp/releases). Compare the hash with `Get-FileHash .\FtdMcp-0.7.0-rc5-win-x64.zip` using the filename for your version. Extract into a fresh writable folder. Follow steps 1, 3 and 4 below. The first install compiles the mod locally using the bundled compiler and your own game files. No separate SDK is needed for that route.
 
 1. Install From the Depths through Steam and launch it once to create your player folder. Close the game and any running voice companion.
 2. From a source checkout, run the following in PowerShell. The build script looks for the game in your Steam libraries. It compiles against your local game files and leaves your installation untouched.
@@ -34,7 +34,7 @@ Type `build a new sleek cruiser`, `make it wider`, `inspect`, then `build it`. T
    ```
 
    For a custom library, use `./Build.ps1 -GamePath 'D:\SteamLibrary\steamapps\common\From The Depths'` instead. To keep an earlier build, choose a fresh folder with `-OutputDirectory`.
-3. Open the extracted folder or your local build output (default `artifacts\0.7.0-rc4`). Run **Install-Mod.cmd**. The installer backs up the previous mod under `FtdMcpBackups` in the player folder. If automatic Steam detection fails, run `.\ftdmcp.exe pack 'D:\SteamLibrary\steamapps\common\From The Depths'` with the correct game path and retry. For a custom player folder, run `pack` first if necessary, then copy the built `FtdMcp` directory under that folder’s `Mods`.
+3. Open the extracted folder or your local build output (default `artifacts\0.7.0-rc5`). Run **Install-Mod.cmd**. The installer backs up the previous mod under `FtdMcpBackups` in the player folder. If automatic Steam detection fails, run `.\ftdmcp.exe pack 'D:\SteamLibrary\steamapps\common\From The Depths'` with the correct game path and retry. For a custom player folder, run `pack` first if necessary, then copy the built `FtdMcp` directory under that folder’s `Mods`.
 4. Launch the game and open Neter Designer. Choose MCP, voice or both. Keep the companion and mod on the same build.
 
 ### Connect an MCP client
@@ -51,12 +51,14 @@ For a JSON-based stdio client, merge this entry into its MCP configuration and r
 {
   "mcpServers": {
     "ftdmcp": {
-      "command": "C:\\Games\\ftdmcp\\artifacts\\0.7.0-rc4\\ftdmcp.exe",
+      "command": "C:\\Games\\ftdmcp\\artifacts\\0.7.0-rc5\\ftdmcp.exe",
       "args": ["mcp"]
     }
   }
 }
 ```
+
+Large region and damage queries return a selection ID. Use `refine_selection` to exclude protected areas and pass the result directly to `preview_edit`. See the [selection examples and response modes](CLIENT-RELIABILITY.md#reuse-a-selection).
 
 Check `edit_status` for the loaded versions. Use `inspect_construct` and `list_ships` before editing. Preview with `preview_edit`, submit the approved plan once with `apply_edit`, and track its operation ID with `verify_edit`. A timed-out or partial result can include successful edits. Check the original operation before trying again.
 
@@ -74,7 +76,7 @@ Run **Start-Voice.cmd** in the build folder. With an English Windows speech reco
 | Inspect systems, plan propulsion or commission a ship | [Engineering](ENGINEERING.md) · [Vehicle tuning](VEHICLES.md) |
 | Inspect hull shape, move or reuse components | [Geometry](GEOMETRY.md) · [Assemblies](ASSEMBLIES.md) |
 | Apply edits, undo work, save blueprints or recover a batch | [Live editing](LIVE-EDITING.md) · [Client behavior](CLIENT-RELIABILITY.md) |
-| Test the candidate and configure limits | [RC4 guide](RELEASE-0.7.0.md) · [Example settings](ftdmcp.example.json) |
+| Test the candidate and configure limits | [RC5 guide](RELEASE-0.7.0.md) · [Example settings](ftdmcp.example.json) |
 
 ## Development
 

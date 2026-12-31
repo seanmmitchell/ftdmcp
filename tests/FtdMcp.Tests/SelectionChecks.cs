@@ -1,0 +1,198 @@
+using System.Reflection;
+using System.Text.Json;
+using FtdMcp.Core;
+using FtdMcp.Host;
+using ModelContextProtocol.Protocol;
+
+internal static class SelectionChecks
+{
+    private static void Require(bool ok,string reason)
+    {
+        if (!ok) throw new Exception(reason);
+    }
+
+    private static long BridgeBytes<T>(T value)
+    {
+        using var stream=new MemoryStream();
+        Wire.Write(stream,value);
+        stream.Position=0;
+        Wire.Read<T>(stream);
+        return stream.Length;
+    }
+
+    private static int McpBytes(string tool,Reply response)
+    {
+        var output=typeof(BuilderTools).GetMethod("Output",BindingFlags.Static|BindingFlags.NonPublic)!;
+        var text=(string)output.Invoke(null,[response,null])!;
+        var result=ClientContract.Report(tool,new CallToolResult { Content=[new TextContentBlock { Text=text }] });
+        if (response.Display!=null)
+            Require(result.StructuredContent!.Value.GetProperty("total").GetInt32()==response.Display.Total,"structured totals");
+        return JsonSerializer.SerializeToUtf8Bytes(result,JsonSerializerOptions.Web).Length;
+    }
+
+    public static void Compare(string phase,Reply summary,Reply full)
+    {
+        long a=BridgeBytes(summary),b=BridgeBytes(full);
+        int c=McpBytes("verify_edit",summary),d=McpBytes("verify_edit",full);
+        Console.WriteLine($"{phase} response bytes, compact vs first detailed page, bridge {a}/{b}, MCP {c}/{d}");
+        Require(a<b && c<d,phase+" summary size");
+    }
+
+    private sealed class FixturePort(Func<RemovalSelection,EditOp[]> plan) : ILivePort,IRemovalPlanner
+    {
+        public string Actor=>"builder";
+        public string Name(string ship)=>ship;
+        public string? Denied(string ship)=>null;
+        public Reply Read(Request r)=>Reply.Success("fixture");
+        public EditOp[] SelectRemovals(string ship,RemovalSelection r)=>plan(r);
+        public EditStep Check(string ship,EditOp op,string key,ShipRequirements? requirements)=>new(){Status="ready",Reversible=true};
+        public EditStep Submit(string ship,EditOp op,string key)=>throw new Exception("unexpected submit");
+        public EditStep Verify(string ship,EditOp op,string key)=>throw new Exception("unexpected verify");
+        public EditStep Undo(string ship,EditOp op,string key)=>throw new Exception("unexpected undo");
+    }
+
+    internal static void Run(Assembly native,Assembly mod)
+    {
+        var fixture=native.GetType("RemovalFixture",true)!;
+        var ship=fixture.GetMethod("Beams")!.Invoke(null,null)!;
+        var type=mod.GetType("FtdMcp.Mod.VesselInspector",true)!;
+        var inspector=Activator.CreateInstance(type)!;
+        const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+        object Native(object input,string name)=>JsonSerializer.Deserialize(JsonSerializer.Serialize(input,input.GetType()),
+            mod.GetType("FtdMcp.Core."+name,true)!)!;
+        Reply Read(Request r)
+        {
+            r.ShipId??="ship";
+            var response=type.GetMethod("Read")!.Invoke(inspector,[ship,Native(r,"Request")])!;
+            return JsonSerializer.Deserialize<Reply>(JsonSerializer.Serialize(response))!;
+        }
+        EditOp[] Plan(RemovalSelection input)
+        {
+            var steps=type.GetMethod("PlanSelection",flags)!.Invoke(inspector,[ship,"ship",null,Native(input,input.GetType().Name)])!;
+            return JsonSerializer.Deserialize<EditOp[]>(JsonSerializer.Serialize(steps))!;
+        }
+        var engine=new LiveEdits(new FixturePort(Plan),new ReceiptStore(null));
+        bool Rejected(Request r)
+        {
+            try { return !Read(r).Ok; }
+            catch (TargetInvocationException e) when (e.InnerException is ArgumentException) { return true; }
+        }
+        int calls=0;
+        long bridge=0,mcp=0;
+        void Count(Request r,object arguments,Reply reply)
+        {
+            calls++;
+            bridge+=BridgeBytes(r)+BridgeBytes(reply);
+            mcp+=JsonSerializer.SerializeToUtf8Bytes(new { name=r.Action,arguments },JsonSerializerOptions.Web).Length+McpBytes(r.Action,reply);
+        }
+        Request Region(string detail="auto")=>new(){Action="inspect_region",ShipId="ship",Min=[0,0,0],Max=[95,19,0],Detail=detail};
+        Request Inspect(string id,string detail="summary")=>new() { Action="inspect_selection",SelectionId=id,Detail=detail };
+        Request Refine(string id,SelectionFilter filter)=>new(){Action="refine_selection",SelectionId=id,Filter=filter,Plan="filter",Detail="auto"};
+        Request Combine(string id,string other,string mode)=>new(){Action="refine_selection",SelectionId=id,
+            OtherSelectionId=other,Plan=mode,Detail="summary"};
+        Request Preview(ReplacementSelection replace,string id)=>new() {Action="preview_edit",Protocol=LiveEdits.Protocol,
+            ShipId="ship",OperationId=id,Replace=replace,Detail="auto"};
+        var page=Region("full");
+        var cells=new List<int[]>();
+        while (true)
+        {
+            var reply=Read(page);
+            Require(reply.Ok,reply.Message);
+            Count(page,new {page.ShipId,page.Min,page.Max,page.Detail,page.Offset,page.PageToken},reply);
+            using var json=JsonDocument.Parse(reply.DataJson!);
+            foreach (var block in json.RootElement.GetProperty("Blocks").EnumerateArray())
+            {
+                var p=block.GetProperty("Cell").Deserialize<int[]>()!;
+                if (p[0] is >=8 and <=16 && p[1] is >=2 and <=4 || p[0] is >=56 and <=64 && p[1] is >=11 and <=13) continue;
+                cells.Add(p);
+            }
+            if (reply.NextOffset==null) break;
+            page.Offset=reply.NextOffset.Value;
+            page.PageToken=json.RootElement.GetProperty("PageToken").GetString();
+        }
+        var baseline=Preview(new() { Cells=cells.ToArray(),WithBlock="Beam" },"baseline");
+        var original=engine.Execute(baseline);
+        Require(calls==20 && original.Receipt?.Total==462,"baseline "+original.Message);
+        Count(baseline,new {baseline.ShipId,baseline.Replace},original);
+        long baseMcp=mcp,baseBridge=bridge;
+        bridge=mcp=calls=0;
+        var search=Region();
+        var all=Read(search);
+        Count(search,new {search.ShipId,search.Min,search.Max},all);
+        Require(all.Selection is { Count:480,OccupiedCells:1920 } && all.Selection.ByMaterial["metal"]==480,"all roots");
+        string a=all.Selection!.SelectionId;
+        var refine=Refine(a,new() { Material="metal",Structural=true,Rotation=0,MinimumHealthPercent=90,
+            Exclude=[new(){Min=[11,2,0],Max=[16,4,0]},new(){Min=[59,11,0],Max=[64,13,0]}] });
+        var reduced=Read(refine);
+        Count(refine,new {refine.ShipId,refine.SelectionId,refine.Filter},reduced);
+        Require(reduced.Selection is { Count:462,OccupiedCells:1848 },"whole footprint exclusions");
+        string b=reduced.Selection!.SelectionId;
+        var inspect=Inspect(b);
+        var summary=Read(inspect);
+        Count(inspect,new {inspect.ShipId,inspect.SelectionId,inspect.Detail},summary);
+        var preview=Preview(new() {SelectionId=b,WithBlock="Beam"},"selected");
+        var frozen=engine.Execute(preview);
+        Require(frozen.Receipt?.Total==462 && frozen.Display?.DetailUsed=="summary","compact preview "+frozen.Message);
+        Count(preview,new {preview.ShipId,preview.Replace},frozen);
+        Console.WriteLine($"480 beams through preview, calls 21/{calls}, bridge bytes {baseBridge}/{bridge}, MCP bytes {baseMcp}/{mcp}");
+        Require(calls==4 && mcp*10<=baseMcp && bridge*10<=baseBridge,"selection transfer reduction");
+        Require(JsonSerializer.Serialize(Plan(baseline.Replace!))==JsonSerializer.Serialize(Plan(preview.Replace!)),
+            "different target identity, order or rotation");
+        Require(Read(Inspect(a)).Selection!.Count==480 && Read(Combine(a,b,"union")).Selection!.Count==480 &&
+            Read(Combine(a,b,"intersection")).Selection!.Count==462 && Read(Combine(a,b,"subtract")).Selection!.Count==18,"set operations");
+        var sample=Inspect(b,"full");
+        sample.Sample=3;
+        Require(Read(sample).Display?.Returned==3 && Read(sample).DataJson==Read(sample).DataJson,"deterministic sample");
+        var single=Region("summary");
+        single.Max=[3,0,0];
+        Require(Read(single).Selection?.Count==1,"single");
+        single.Query="absent";
+        Require(Read(single).Selection?.Count==0,"empty");
+        var clipped=Region("summary");
+        clipped.Max=[2,0,0];
+        Require(Read(clipped).Display!.Reasons["incomplete_footprint"]==1,"incomplete footprint");
+        var child=Region("summary");
+        child.Grid="42";
+        var childSet=Read(child).Selection!;
+        Require(childSet.Grid=="42" && childSet.Count==1 && Rejected(Combine(a,childSet.SelectionId,"union")),"child scope");
+        var protectedSet=Inspect(a);
+        protectedSet.Brief=new DesignBrief {ClearCells=[[2,0,0]]};
+        Require(Read(protectedSet).Display!.Reasons["protection_changed"]==1,"protected occupied cell");
+        var wrong=Inspect(a);
+        wrong.ShipId="other";
+        Require(Rejected(wrong),"wrong ship");
+        fixture.GetMethod("Substitute")!.Invoke(null,[ship]);
+        Require(Read(Inspect(b,"exceptions")).Selection?.Stale==1,"identical replacement");
+        var overlay=Read(new Request { Action="inspect_geometry",SelectionId=b,Min=[0,0,0],Max=[7,0,0],
+            GeometryImage=true,Plan="plan" });
+        using var geometry=JsonDocument.Parse(overlay.DataJson!);
+        var mask=geometry.RootElement.GetProperty("Selection");
+        Require(mask.GetProperty("Clipped").GetInt32()==460 && mask.GetProperty("Rows")[0].GetString()=="!!!!****",
+            "geometry overlay stale or clipped");
+        Require(!engine.Execute(Preview(preview.Replace!,"changed")).Ok,"replaced target accepted");
+        Require(Read(Refine(b,new() {ValidOnly=true})).Selection?.Count==461,"valid subset");
+        Request Release(string id)=>new() {Action="release_selection",SelectionId=id};
+        Require(Read(Release(a)).Ok && Rejected(Inspect(a)) && Read(Inspect(b)).Ok,"release");
+        Require(Read(Release(b)).Ok && engine.Execute(preview).PreviewId==frozen.PreviewId,"frozen retry re-selected");
+        string Fresh()=>Read(Region("summary")).Selection!.SelectionId;
+        var old=Fresh();
+        for (int i=0;i<24;i++) Fresh();
+        Require(Rejected(Inspect(old)),"bounded selection cache");
+        old=Fresh();
+        type.GetMethod("BindSelections",flags)!.Invoke(inspector,["new builder"]);
+        Require(Rejected(Inspect(old)),"wrong actor");
+        old=Fresh();
+        type.GetMethod("Reset")!.Invoke(inspector,null);
+        Require(Rejected(Inspect(old)),"reset");
+        var snapshot=Read(new Request {Action="restore_design",Plan="capture",ConfirmSnapshot=true});
+        using var design=JsonDocument.Parse(snapshot.DataJson!);
+        fixture.GetMethod("Damage")!.Invoke(null,[ship]);
+        var damage=Read(new Request {Action="inspect_damage",Detail="summary",Grid="main",
+            SnapshotId=design.RootElement.GetProperty("SnapshotId").GetString()});
+        Require(damage.Selection is { Count:3,Kind:"mixed" } && damage.Selection.ByKind["destroyed"]==1 &&
+            damage.Selection.ByKind["missing"]==1 && damage.Selection.ByKind["blockRoot"]==1,"typed damage");
+        Require(Read(Refine(damage.Selection!.SelectionId,new(){Kind="blockRoot"})).Selection?.Count==1,"damage kind");
+        Require(!engine.Execute(Preview(new(){SelectionId=damage.Selection.SelectionId,WithBlock="Beam"},"loss")).Ok,
+            "missing targets allowed");
+    }
+}

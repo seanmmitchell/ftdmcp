@@ -60,6 +60,7 @@ Check("360-step staged preview, grouped verification, cancellation and selective
 Check("Interrupted uploads can be found, resumed and protected from stale cancellation",PlanChecks.UploadRecovery);
 Check("Cancellation and revocation immediately distinguish unsent work from in-flight changes",PlanChecks.CancellationReadback);
 Check("Material retries preserve priority without rescanning unfunded steps after every dispatch",PlanChecks.MaterialRescan);
+Check("Default compact receipts, active readback, stable exception paging and replay protection",LiveChecks.DetailViews);
 Check("Guest summaries retain full totals and mixed unknown outcomes warn against replay",ClientReliabilityChecks.GuestResults);
 Check("Recovery evidence after reconnect, cursors and effective settings",PlanChecks.Repair);
 Check("Bulk replacement selector freezes source identity, rotation and matching roots",PlanChecks.Selections);
@@ -477,12 +478,28 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         Require(init.TryGetProperty("serverInfo", out _));
         child.StandardInput.WriteLine("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
         var tools=Rpc("tools/list",new {}).GetProperty("tools").EnumerateArray().ToArray();
-        Require(tools.Length>=47 && tools.Any(x=>x.GetProperty("name").GetString()=="edit_status"));
+        Require(tools.Length==50 && tools.Any(x=>x.GetProperty("name").GetString()=="edit_status"));
         stdioTools=tools.Select(t=>t.GetProperty("name").GetString()!).Order().ToArray();
         Require(stdioTools.Distinct().Count()==stdioTools.Length);
         foreach (var tool in tools)
             foreach (var field in tool.GetProperty("inputSchema").GetProperty("properties").EnumerateObject())
                 Require(field.Value.TryGetProperty("description",out var description) && !string.IsNullOrWhiteSpace(description.GetString()),field.Name);
+        foreach (string name in new[] { "inspect_selection","refine_selection","release_selection","inspect_damage",
+            "inspect_region","inspect_geometry","preview_edit","apply_edit","verify_edit","cancel_preview","undo_edit" })
+        {
+            var fields=tools.Single(t=>t.GetProperty("name").GetString()==name).GetProperty("inputSchema").GetProperty("properties");
+            if (name is "inspect_selection" or "refine_selection" or "release_selection" or "inspect_geometry")
+                Require(fields.TryGetProperty("selectionId",out _),name);
+            if (name is not ("release_selection" or "inspect_geometry"))
+                Require(fields.GetProperty("detail").GetProperty("enum").GetArrayLength()>=4,name);
+        }
+        Require(Rpc("tools/call",new { name="verify_edit",arguments=new {operationId="old",summary=false,detail="full"} })
+            .GetProperty("isError").GetBoolean(),"conflicting detail controls");
+        var badFilter=Rpc("tools/call",new { name="refine_selection",arguments=new {shipId="s",selectionId="sel",
+            filter=new { exclud=new[] { "wrong" } }}});
+        Require(badFilter.GetProperty("isError").GetBoolean() &&
+            badFilter.GetProperty("content")[0].GetProperty("text").GetString()!.Contains("Unsupported selection filter"),
+            "unsupported filter dropped silently");
         var rejected=Rpc("tools/call",new {name="preview_edit",arguments=new {shipId="none"}});
         Require(rejected.GetProperty("isError").GetBoolean(),"A rejected tool call must set MCP isError.");
         var stats=Call("edit_status",new {});

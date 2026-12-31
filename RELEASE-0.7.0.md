@@ -1,8 +1,14 @@
-# From the Depths MCP 0.7.0 RC4
+# From the Depths MCP 0.7.0 RC5 (draft)
 
-**Windows x64 • FtD 4.4.5 • protocol 7 • 47 MCP tools**
+**Windows x64 • FtD 4.4.5 • protocol 7 • 50 MCP tools**
 
-The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC4 replaces the previous mod. Keep the old companion for rollback. The 15 starter designs are unchanged.
+The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC5 replaces the previous mod. Keep the old companion for rollback. The 15 starter designs are unchanged.
+
+## Changes in RC5
+
+- Use `inspect_selection`, `refine_selection` and `release_selection` with selections from region or damage reads. Preview removals and replacements by ID and check the highlighted footprints in `inspect_geometry`.
+- Large results now default to summaries. Clients that enumerate rows should request `detail="full"` explicitly. See the [migration guide](CLIENT-RELIABILITY.md#reuse-a-selection).
+- Before release, verify expiry, edits between preview and dispatch, review prompts, guest proposals and frame time in a disposable Designer session.
 
 ## Review fixes in RC4
 
@@ -35,7 +41,7 @@ The portable ZIP includes a self-contained companion and a mod compiler. Extract
 | Adaptive tuning | Reconciliation recognizes an exact restoration on the original drive. Cancelling an old completed job leaves current tuning alone. | Undo temporary tuning under the active grant, save a new personal blueprint, then revoke editing. |
 | Progress | Readback pages no longer overlap. Material scans resume on later ticks. Unchanged receipt rows are reused internally, and metadata-only changes survive reconnects. | Follow `NextOffset` until absent. Count distinct keys against `Receipt.Total`. |
 
-When reading completed live jobs, `verify_edit` returns **up to 16 steps per page**. Use counts for totals. Use `summary: true` to retrieve only exceptions. Check the exact build ID `0.7.0-rc4` on both ends because all four candidates use protocol 7.
+When reading completed live jobs, `verify_edit` returns **up to 16 steps per page**. Use counts for totals. Use `summary: true` to retrieve only exceptions. Check the exact build ID `0.7.0-rc5` on both ends because these candidates use protocol 7.
 
 ## Start a test session
 

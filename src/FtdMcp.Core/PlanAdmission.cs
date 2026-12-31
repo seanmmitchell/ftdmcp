@@ -82,7 +82,7 @@ public sealed partial class LiveEdits
             if (count!=frozen.Chunks.Count || frozen.Chunks[index]!=hash) throw new ArgumentException("Changed part. Use a fresh plan ID.");
             // A companion retry must compare every chunk before returning the frozen preview.
             if (index+1<count) return AcknowledgePart(id,frozen.Ship,index+1,count);
-            return PreviewSummary(frozen);
+            return PreviewSummary(frozen,request:r);
         }
         if (!uploads.TryGetValue(id,out var u))
         {

@@ -46,6 +46,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
 {
     public const int Protocol = 7;
     public static bool IsEngineering(string action) => action is
+        "inspect_selection" or "refine_selection" or "release_selection" or
         "configure_vehicle" or "fit_propulsion" or "inspect_geometry" or "fair_hull" or "describe_block" or
         "move_assembly" or "mirror_edit" or "replace_assembly" or "capture_assembly" or "list_assemblies" or "stamp_assembly" or
         "inspect_damage" or "assess_repair" or "restore_design" or "watch_ship" or "commission_ship" or "design_brief";
@@ -231,8 +232,10 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
             Counts=receipt.Steps.GroupBy(s=>s.Status).ToDictionary(g=>g.Key,g=>g.Count()),Status=receipt.Status, Steps=steps };
     }
 
-    private static Reply Result(EditReceipt receipt,string? preview=null,bool summary=false,int offset=0,int limit=int.MaxValue)
+    private static Reply Result(EditReceipt receipt,string? preview=null,bool summary=false,int offset=0,int limit=int.MaxValue,
+        Request? request=null,EditOp[]? suggested=null)
     {
+        if (request?.Detail!=null) return Present(receipt,request,preview,limit,suggested);
         int size=Math.Min(limit,receipt.Steps.Length>256 ? LiveOptions.Current.PageSize : 256);
         var snapshot=Snapshot(receipt,summary,offset,size);
         var r=new Reply { Ok=true,PreviewId=preview,Receipt=snapshot,Message=receipt.Status+" | "+
@@ -248,6 +251,10 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
     {
         try
         {
+            if (r.ViewRevision!=null && (r.Detail!="exceptions" ||
+                !(r.Action is "verify_edit" or "inspect_selection" || r.Action=="undo_edit" && r.PreviewOnly)))
+                return Reply.Fail("Use viewRevision only for exception pages of a retained result or undo estimate.");
+            if (!ResultView.Supported(r.Detail)) return Reply.Fail("Use auto, summary, full or exceptions.");
             if (r.Protocol != Protocol) return Reply.Fail("This edit requires the 0.7 MCP and mod together.");
             if (r.AdaptivePlan!=null && (r.Action!="preview_edit" || r.RequestHost || r.Requester!=null))
                 return Reply.Fail("Adaptive rules require a local reviewed preview.");
@@ -271,7 +278,10 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
             bool retry=r.Action=="apply_edit" && r.OperationId!=null && jobs.ContainsKey(r.OperationId);
             var reply = Dispatch(r);
             if (reply.Receipt is { } receipt && jobs.TryGetValue(receipt.OperationId,out var measured))
+            {
                 reply.Timing=measured.Timing?.Read(port);
+                if (reply.Display!=null) reply.Display.Budget=measured.Budget;
+            }
             if (reply.Ok && !retry && r.Action=="apply_edit" && r.OperationId!=null &&
                 jobs.TryGetValue(r.OperationId,out var batch))
                 Review(batch,reply);
@@ -332,7 +342,8 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
                 // A readback page advances by exactly the number of returned roots. Otherwise
                 // the default 24-row page and 16 live checks overlap eight rows per poll.
                 bool readback=active.Receipt.Status is not ("pending" or "waiting_materials");
-                var reply=Result(active.Receipt,offset:r.Offset,limit:readback?16:int.MaxValue);
+                var reply=Result(active.Receipt,offset:r.Offset,limit:readback?16:int.MaxValue,request:r);
+                if (!reply.Ok || reply.Display?.DetailUsed is "summary" or "exceptions") return reply;
                 var steps=reply.Receipt!.Steps;
                 if (readback && r.Offset<active.Ops.Length)
                 {
@@ -343,6 +354,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
                         if (step.Status is not ("verified" or "reversed" or "partial" or "unknown")) continue;
                         try
                         {
+                            if (reply.Display!=null) reply.Display.LiveReadback=true;
                             var current=port.Verify(active.Ship,active.Ops[i],active.StepId(i));
                             step.CurrentStatus=current.Status;
                             step.CurrentMessage=current.Message;
@@ -354,8 +366,8 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
             }
             if (drafts.TryGetValue(id,out var draft))
             {
-                var view=PreviewSummary(draft,r.Offset,r.Summary);
-                if (r.Summary) return view;
+                var view=PreviewSummary(draft,r.Offset,r.Summary,r);
+                if (r.Summary || !view.Ok || view.Display?.DetailUsed is "summary" or "exceptions") return view;
                 // A page of complex settings may exceed the bridge limit even when the
                 // original upload was chunked. Keep the draft and receipt page aligned.
                 int take=0;
@@ -370,12 +382,13 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
                 {
                     view.Receipt.Steps=view.Receipt.Steps.Take(take).ToArray();
                     view.NextOffset=r.Offset+take;
+                    if (view.Display!=null) view.Display.Returned=take;
                 }
                 view.Suggested=CopyOperations(draft.Ops.Skip(r.Offset).Take(take).ToArray());
                 return view;
             }
             var prior=journal.Find(id);
-            return prior==null ? Reply.Fail("Unknown operation ID. Inspect the ship before issuing new work.") : Result(prior,summary:r.Summary,offset:r.Offset);
+            return prior==null ? Reply.Fail("Unknown operation ID. Inspect the ship before issuing new work.") : Result(prior,summary:r.Summary,offset:r.Offset,request:r);
         }
         if (r.Action=="search_blocks" || (r.Action=="describe_block" && r.ShipId==null)) return port.Read(r);
         if (string.IsNullOrWhiteSpace(r.ShipId)) return Reply.Fail("Supply the live shipId from list_ships.");
@@ -404,10 +417,15 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
             }
             if (!jobs.TryGetValue(id,out var work) || work.Ship!=ship || r.PreviewId!=null)
                 return Reply.Fail("No matching preview or queued edit.");
-            if (!queue.Contains(work)) return Reply.Success("Operation already settled. No changes cancelled.");
+            if (!queue.Contains(work))
+            {
+                var settled=r.Detail==null?Reply.Success(""):Result(work.Receipt,request:r);
+                settled.Message="Operation already settled. No changes cancelled. "+settled.Message;
+                return settled;
+            }
             if (work.Policy!=null) (port as IAdaptivePort)?.AdaptiveEnd(ship);
             StopUnsent(work);
-            var stopped=Result(work.Receipt,summary:true);
+            var stopped=Result(work.Receipt,summary:true,request:r);
             stopped.Message="Stopped unsubmitted work. "+stopped.Message;
             return stopped;
         }
@@ -433,13 +451,13 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         var opId=Id(r.OperationId);
         var hash=Fingerprint(r);
         if (jobs.TryGetValue(opId,out var existing))
-            return existing.ApplyHash==hash ? Result(existing.Receipt) : Reply.Fail("Operation ID already claimed by a different request.");
+            return existing.ApplyHash==hash ? Result(existing.Receipt,request:r) : Reply.Fail("Operation ID already claimed by a different request.");
         if (r.Action=="preview_edit")
         {
             r.AdaptivePlan?.Validate();
             if (r.AdaptivePlan!=null && port is not IAdaptivePort) return Reply.Fail("Adaptive tuning requires a matching live mod.");
             if (drafts.TryGetValue(opId,out var old))
-                return old.PreviewHash==hash ? PreviewSummary(old) : Reply.Fail("Use a new operation ID for a changed preview.");
+                return old.PreviewHash==hash ? PreviewSummary(old,request:r) : Reply.Fail("Use a new operation ID for a changed preview.");
             if (journal.Find(opId)!=null) return Reply.Fail("Operation already submitted. Use verify_edit.");
             if ((r.Remove??r.Replace) is RemovalSelection selection)
             {
@@ -458,14 +476,14 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
                         op.Block=r.Replace.WithBlock;
                         op.Key="replace-"+op.Priority;
                     }
-                return Preview(Plan(r,hash,selected));
+                return Preview(Plan(r,hash,selected),r);
             }
-            return Preview(Plan(r,hash));
+            return Preview(Plan(r,hash),r);
         }
         if (r.Action is not ("apply_edit" or "undo_edit")) return Reply.Fail("Invalid live request.");
         if (journal.Find(opId)!=null)
         {
-            if (!journal.TryBegin(opId,hash,out var prior) && prior!=null) return Result(prior);
+            if (!journal.TryBegin(opId,hash,out var prior) && prior!=null) return Result(prior,request:r);
             return Reply.Fail("Reservation could not be reconciled. Use verify_edit.");
         }
         if (string.IsNullOrEmpty(actor)) return Reply.Fail("No active player.");
@@ -480,7 +498,14 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
             if (r.PreviewOnly)
             {
                 b.Receipt.Status="preview";
-                var view=Result(b.Receipt,offset:r.Offset);
+                var view=Result(b.Receipt,offset:r.Offset,request:r);
+                if (!view.Ok) return view;
+                if (view.Display!=null)
+                {
+                    view.Display.Eligible=b.Receipt.Steps.Count(s=>s.Status=="queued");
+                    view.Display.Blocked=b.Receipt.Steps.Length-view.Display.Eligible;
+                    view.Display.RequiresEditApproval=b.Receipt.Steps.Any(s=>s.Status=="queued" && s.Action is not ("place" or "prefab"));
+                }
                 view.Message+=". Eligibility estimate only. Page with undo_edit, previewOnly=true and NextOffset. To execute, omit previewOnly and offset.";
                 return view;
             }
@@ -503,7 +528,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
             b=Plan(r,hash);
             if (!grants.Contains(ship) || !r.EditApproved && RequiresEditApproval(b) ||
                 b.Receipt.Steps.Any(s=>!s.Reversible || s.Status is not ("ready" or "waiting_materials")))
-                return Preview(b);
+                return Preview(b,r);
             b.Immediate=true;
         }
         if (b.Requester!=null && !(reviewed && r.ConfirmSession))
@@ -511,7 +536,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         if (!grants.Contains(ship) && !(reviewed && r.ConfirmSession))
             return Reply.Fail("Confirm this ship for the session in chat or by F8.");
         if (!journal.TryBegin(opId,hash,out var retry))
-            return retry==null ? Reply.Fail("Operation already reserved. Use verify_edit.") : Result(retry);
+            return retry==null ? Reply.Fail("Operation already reserved. Use verify_edit.") : Result(retry,request:r);
         if (b.Requester==null) grants.Add(ship);
         if (b.Receipt.OriginalId!=null || b.Policy!=null) (port as IAdaptivePort)?.AdaptiveEnd(ship);
         b.ApplyHash=hash;
@@ -526,25 +551,33 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         jobs.Add(opId,b);
         b.Receipt.Status="pending";
         queue.Enqueue(b);
-        return Result(b.Receipt);
+        return Result(b.Receipt,request:r);
     }
     private static bool RequiresEditApproval(Batch b)=>b.Policy!=null || b.Ops.Any(o=>
         o.Action is not ("place" or "prefab") || o.Settings?.ContainsKey("powerScale")==true);
 
-    private Reply Preview(Batch b)
+    private Reply Preview(Batch b,Request r)
     {
         drafts.Add(b.Id,b);
-        return PreviewSummary(b);
+        return PreviewSummary(b,request:r);
     }
 
-    private Reply PreviewSummary(Batch b,int offset=0,bool summary=false)
+    private Reply PreviewSummary(Batch b,int offset=0,bool summary=false,Request? request=null)
     {
-        var result=Result(b.Receipt,b.PreviewId,summary,offset);
+        var result=Result(b.Receipt,b.PreviewId,summary,offset,request:request,suggested:b.Ops);
+        if (!result.Ok) return result;
+        if (result.Display!=null)
+        {
+            result.Display.RequiresEditApproval=RequiresEditApproval(b);
+            result.Display.Budget=b.Budget;
+            result.Display.Cost=b.Estimate;
+        }
         if (b.Receipt.Status=="preparing")
         {
             result.Message="Preflight is continuing across frames. Call verify_edit and review the preview before applying.";
             return result;
         }
+        result.Message=result.Message.TrimEnd('.');
         if (RequiresEditApproval(b))
             result.Message+=". Changing existing work or configuring drives requires editApproved=true";
         if (b.Selection)
@@ -567,7 +600,12 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         result.Message+=b.PreviewReview.Message;
         result.EngineeringWarnings=b.PreviewReview.EngineeringWarnings?.ToArray();
         result.ActiveBrief=Detach(b.PreviewReview.ActiveBrief);
-        if (!summary && offset==0) result.DataJson=b.PreviewReview.DataJson;
+        if (!summary && offset==0 && b.PreviewReview.DataJson is string data)
+        {
+            if (result.Display?.DetailUsed is "summary" or "exceptions" && data.Length>2048)
+                result.Message+=" Inspect the weapon forecast with verify_edit detail=full before applying.";
+            else result.DataJson=data;
+        }
         return result;
     }
 

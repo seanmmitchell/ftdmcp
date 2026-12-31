@@ -61,6 +61,81 @@ internal static class LiveChecks
         live.Execute(new Request { Action="verify_edit",Protocol=LiveEdits.Protocol,OperationId=id }).Receipt!;
     private static void Pump(LiveEdits live) { for (var i=0;i<14;i++) live.Tick(100); }
 
+    public static void DetailViews()
+    {
+        var port=new Port { Supply=1000000 };
+        var engine=new LiveEdits(port,new ReceiptStore(null));
+        var request=Preview("large",Enumerable.Range(0,462).Select(i=>Place(i,"beam-"+i)).ToArray());
+        request.Detail="auto";
+        var preview=engine.Execute(request);
+        Assert(preview.Ok && preview.Display is {DetailUsed:"summary",Total:462,Returned:0} &&
+            preview.Receipt?.Steps.Length==0,"compact preview "+preview.Message);
+        Pump(engine);
+        request.Detail="full";
+        var full=engine.Execute(request);
+        Assert(full.PreviewId==preview.PreviewId && full.NextOffset==24,"detail changed preview");
+        var poll=new Request { Protocol=LiveEdits.Protocol,Action="verify_edit",OperationId="large",Detail="auto" };
+        Reply Compare(string phase)
+        {
+            poll.Detail="auto";
+            var summary=engine.Execute(poll);
+            poll.Detail="full";
+            var page=engine.Execute(poll);
+            Assert(summary.Ok && summary.Display is { DetailUsed:"summary", Total:462 } && summary.Suggested==null &&
+                page.Receipt!.Steps.Length>0 && page.Receipt.Total==462,phase+" "+summary.Message);
+            SelectionChecks.Compare(phase,summary,page);
+            return page;
+        }
+        Assert(Compare("preview").Suggested?.Length==24,"draft settings");
+        var commit=Commit(preview);
+        commit.Detail="bogus";
+        Assert(!engine.Execute(commit).Ok && port.Sent.Count==0,"invalid mode must not submit");
+        commit.Detail="auto";
+        Assert(engine.Execute(commit).Display?.Total==462,"apply summary");
+        engine.Tick(100);
+        Compare("progress");
+        for (int i=0;i<500;i++) engine.Tick(100);
+        var done=Compare("completion");
+        Assert(done.Receipt!.Status=="verified" && done.Display!.LiveReadback && done.NextOffset==16 &&
+            port.Sent.Count==462,"readback "+done.Message);
+        commit.Detail="exceptions";
+        Assert(engine.Execute(commit).Receipt!.Steps.Length==0 && port.Sent.Count==462,"replayed work");
+        var receipt=new EditReceipt {OperationId="errors",Status="partial",Steps=Enumerable.Range(0,462)
+            .Select(i=>new EditStep {Key="k"+i,Status=i==450?"unknown":i%2==0?"verified":"skipped"}).ToArray()};
+        poll.Detail="auto";
+        var errors=LiveEdits.GuestView(receipt,poll);
+        Assert(errors.Display is { ExceptionTotal:232,Returned:3 } && errors.Message.Contains("Never replay"),"hidden unknown");
+        poll.Detail="exceptions";
+        var keys=new HashSet<string>();
+        do
+        {
+            var page=LiveEdits.GuestView(receipt,poll);
+            if (poll.Offset==0) SelectionChecks.Compare("exceptions",errors,page);
+            Assert(page.Ok && page.Receipt!.Steps.All(s=>s.Status!="verified" && keys.Add(s.Key)),"exception paging");
+            poll.ViewRevision=page.Display!.ViewRevision;
+            if (page.NextOffset==null) break;
+            poll.Offset=page.NextOffset.Value;
+        } while (true);
+        receipt.Steps[0].Status="unknown";
+        Assert(keys.Count==232 && !LiveEdits.GuestView(receipt,poll).Ok,"changing view did not restart");
+        poll.Offset=0;
+        poll.Detail="auto";
+        foreach (int count in new[]{15,16,17})
+        {
+            receipt.Steps=Enumerable.Range(0,count).Select(_=>new EditStep {Status="verified"}).ToArray();
+            Assert(LiveEdits.GuestView(receipt,poll).Display!.DetailUsed==(count>16?"summary":"full"),"row limit");
+        }
+        receipt.Steps=[new EditStep { Status="verified" }];
+        using var wire=new MemoryStream();
+        Wire.Write(wire,receipt);
+        int overhead=(int)wire.Length-4;
+        foreach (int extra in new[]{-1,0,1})
+        {
+            receipt.Steps[0].Message=new string('x',ResultView.InlineBytes-overhead+extra);
+            Assert(LiveEdits.GuestView(receipt,poll).Display!.DetailUsed==(extra>0?"summary":"full"),"byte limit");
+        }
+    }
+
     public static void RemovalBatch()
     {
         var port=new Port();
@@ -68,6 +143,7 @@ internal static class LiveChecks
         Request Select(RemovalSelection selector) => new() { Protocol=LiveEdits.Protocol,Action="preview_edit",
             ShipId="a",OperationId="strip",Remove=selector };
         foreach (var bad in new RemovalSelection[] {
+            new() { SelectionId="sel",Cells=[[0,1,2]] },new() { SelectionId="sel",Block="metal" },
             new() {Cells=[]}, new(){Cells=[[0,0]]}, new(){Cells=[[0,0,0]],Min=[0,0,0]},
             new(){Min=[0,0,0],Max=[1,1,1]},new(){Min=[0,0,0],Max=[1,1,1],Block=" ",AllBlocks=true},
             new(){Min=[0,0,0],Max=[1,1,1],Block="Metal",AllBlocks=true},

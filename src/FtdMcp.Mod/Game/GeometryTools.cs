@@ -50,7 +50,7 @@ internal sealed partial class VesselInspector
         return true;
     }
 
-    private static Reply GeometryTools(MainConstruct ship,AllConstruct grid,Request r)
+    private Reply GeometryTools(MainConstruct ship,AllConstruct grid,Request r)
     {
         bool fair=r.Action=="fair_hull";
         var basics=grid.AllBasicsRestricted;
@@ -198,9 +198,43 @@ internal sealed partial class VesselInspector
             proposed=new { Rows=map.Project(view), Survey=map.Survey(center), AddedCells=volume,
                 Advisory="The image includes proposed additions in violet. Use preview_edit to check supports, drive clearance and constraints." };
         }
+        object? overlay=null;
+        if (r.SelectionId!=null)
+        {
+            var set=Selection(ship,r.ShipId,r.SelectionId);
+            if (set.Grid!="all" && set.Grid!=GridId(grid)) return Reply.Fail("Choose the selection grid.");
+            var mask=Enumerable.Range(0,map.Size(v)).Select(_=>new string('.',map.Size(h)).ToCharArray()).ToArray();
+            int clipped=0,exceptions=0;
+            foreach (var m in set.Members)
+            {
+                if (m.Grid!=GridId(grid)) { clipped++; continue; }
+                bool issue=Problem(m,ship,r.Brief)!=null;
+                if (issue) exceptions++;
+                bool outside=false;
+                foreach (var c in m.Cells.DefaultIfEmpty(m.Anchor))
+                {
+                    if (!map.Inside(c.x,c.y,c.z)) { outside=true; continue; }
+                    var p=Point(c);
+                    ref var mark=ref mask[map.Max[v]-p[v]][p[h]-map.Min[h]];
+                    if (mark!='!') mark=issue?'!':'*';
+                }
+                if (outside) clipped++;
+            }
+            if (image!=null)
+                for (int y=0;y<mask.Length;y++)
+                for (int x=0;x<mask[y].Length;x++)
+                {
+                    if (mask[y][x]=='.') continue;
+                    var p=new int[3];
+                    p[h]=x+map.Min[h]; p[v]=map.Max[v]-y; p[d]=map.Max[d];
+                    image.Cell(p[0],p[1],p[2],mask[y][x]=='!'?8:7,true);
+                }
+            overlay=new { r.SelectionId, Count=set.Members.Length,Clipped=clipped,Exceptions=exceptions,
+                Legend="* selected (white), ! exception (pink), . outside selection",Rows=mask.Select(line=>new string(line)).ToArray() };
+        }
         return Data("Rows run top to bottom. Occupancy includes damaged cells. Gaps and walkability are local estimates, not leak or path tests.",
             new { Grid=GridId(grid), map.Min,map.Max, View=view, Horizontal="+"+"XYZ"[h], Top="+"+"XYZ"[v],
-                LookingFrom="+"+"XYZ"[d], GeometryMap.Legend, Rows=rows, Survey=survey, Proposed=proposed,
+                LookingFrom="+"+"XYZ"[d], GeometryMap.Legend, Rows=rows, Survey=survey, Proposed=proposed, Selection=overlay,
                 Components=components, ComponentCount=componentCount, NativeMeshBlocks=native, FootprintFallbacks=fallback,
                 Raster=image==null ? null : new {image.Width,image.Height, Pixels=Convert.ToBase64String(image.Pixels)} },
             Next(r.Offset,componentCount));

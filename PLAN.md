@@ -1,5 +1,10 @@
 # Designer verification and design revisions
 
+## 0.7.0 RC5
+
+- [x] Check 50 tools over stdio and HTTP. Compare a frozen selection against explicit cells through preview using the 480-beam fixture.
+- [ ] Measure live selection capture, refinement, overlay, dispatch and readback costs on a disposable ship. Include guest and host approval checks.
+
 ## 0.7.0 RC4
 
 Use the [candidate guide](RELEASE-0.7.0.md) and disposable copies in Designer. This is a staged build for player testing.

@@ -91,7 +91,15 @@ internal sealed partial class VesselInspector
         double estimate=0;
         var systems=new Dictionary<string,int>();
         var page=new List<object>();
-        bool InPage() { int i=shown++; return i>=r.Offset && i-r.Offset<PageSize; }
+        bool compact=r.Detail is "summary" or "exceptions";
+        bool selecting=r.Action=="inspect_damage" && (compact || r.Detail=="auto");
+        var matches=new List<(Block? block,BaselineBlock? missing,Vector3i anchor,string? reason)>();
+        bool InPage()
+        {
+            int i=shown++;
+            if (selecting && shown>MaxMembers) throw TooLarge();
+            return !compact && i>=r.Offset && i-r.Offset<PageSize;
+        }
         foreach (var b in SurveyBlocks(ship,focus))
         {
             if (b.item.ComponentId.Guid==RepairBotId) { if (b.IsAlive) bots++; else brokenBots++; }
@@ -105,7 +113,9 @@ internal sealed partial class VesselInspector
             estimate+=materials;
             string system=SystemName(b);
             systems.TryGetValue(system,out var count); systems[system]=count+1;
-            if (restore || !Matches(b.item,terms) || !InPage()) continue;
+            if (restore || !Matches(b.item,terms)) continue;
+            if (selecting) matches.Add((b,null,b.LocalPosition,null));
+            if (!InPage()) continue;
             page.Add(new { Block=Locator(b),System=system,State=EngineeringPolicy.Condition(true,b.IsAlive,b.CurrentHealth,b.MaximumHealth,false),
                 b.CurrentHealth,b.MaximumHealth,b.Repairable,Scheduled=assigned,MaterialEquivalent=Round(materials) });
         }
@@ -124,7 +134,9 @@ internal sealed partial class VesselInspector
                 else if (current!=null) { reason="occupied_or_changed"; replaced++; }
                 else { reason="missing_unknown"; missing++; }
                 if (terms.Any(t=>saved.Name.IndexOf(t,StringComparison.OrdinalIgnoreCase)<0 &&
-                    saved.Id.ToString().IndexOf(t,StringComparison.OrdinalIgnoreCase)<0) || !InPage()) continue;
+                    saved.Id.ToString().IndexOf(t,StringComparison.OrdinalIgnoreCase)<0)) continue;
+                if (selecting) matches.Add((null,saved,pair.Key,reason));
+                if (!InPage()) continue;
                 bool safe=reason=="missing_unknown" && saved.Structure;
                 if (safe)
                 {
@@ -148,7 +160,7 @@ internal sealed partial class VesselInspector
             if (!repairHistory.ContainsKey(r.ShipId!) || Time.time-old.time>=1 || Time.time<old.time)
                 repairHistory[r.ShipId!]=(Time.time,estimate,bots);
         }
-        return Data(restore ? "Review unknown losses individually. Never replace native repair targets or confirmed edits. Preview candidates to check support." :
+        var result=Data(restore ? "Review unknown losses individually. Never replace native repair targets or confirmed edits. Preview candidates to check support." :
             "Repair assignments are native. Health-weighted material equivalent excludes contents and missing cells. Net recovery includes combat and edits.",
             new { Grid=focus==null?"all":GridId(focus),RepairBots=bots,DestroyedBots=brokenBots,Destroyed=destroyed,Damaged=damaged,
                 Scheduled=scheduled,Repairable=repairable,DamageBySystem=systems,MaterialEquivalent=Round(estimate),
@@ -156,6 +168,14 @@ internal sealed partial class VesselInspector
                 NetRecoveryPerSecond=rate,EstimatedSecondsAtObservedRate=rate>0?Round(estimate/rate.Value):(double?)null,
                 ConfirmedEdits=edited,MissingUnknown=missing,Changed=replaced,Links=Gaps(ship),Matching=shown,Entries=page },
             Next(r.Offset,shown),restore?ops.ToArray():null);
+        if (selecting && (compact || shown>Math.Min(PageSize,LiveOptions.Current.PageSize) || OverLimit(result)))
+        {
+            if (r.Offset!=0) return Reply.Fail("Start at offset 0 to create a selection.");
+            return Freeze(ship,r,focus==null?"all":GridId(focus),matches.Select(m=>m.block!=null?
+                CaptureMember((AllConstruct)m.block.GetConstructableOrSubConstructable(),m.block,r.Brief):
+                Missing(baseline!.Grid,m.anchor,m.reason!,m.missing)),r.SnapshotId);
+        }
+        return InlinePage(result,r,shown,page.Count);
     }
 }
 

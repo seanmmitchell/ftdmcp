@@ -181,7 +181,7 @@ internal static class PlanChecks
         ops[0].Priority=9;
         Reply Send()=>JsonSerializer.Deserialize<Reply>(tools.PreviewEdit("ship",ops,"linked"))!;
         var p=Send();
-        Must(p.Ok && p.Receipt?.Total==360 && p.NextOffset!=null,p.Message);
+        Must(p.Ok && p.Receipt?.Total==360 && p.Display is {DetailUsed:"summary",Returned:0} && p.NextOffset==null,p.Message);
         Must(Send().PreviewId==p.PreviewId && port.Sent==0,"idempotent upload");
         ops[359].Block="Metal";
         Must(!Send().Ok,"accepted a changed final part after a matching first part");
@@ -420,7 +420,7 @@ internal static class PlanChecks
         do
         {
             var slice=JsonSerializer.Deserialize<Reply>(new BuilderTools(new Bridge(engine))
-                .UndoEdit("ship","large","reverse",previewOnly:true,offset:undo.Offset))!;
+                .UndoEdit("ship","large","reverse",previewOnly:true,offset:undo.Offset,detail:"full"))!;
             Must(slice.Ok && slice.Receipt!.Offset==reviewed.Count && slice.Receipt.Steps.All(s=>reviewed.Add(s.Key)),
                 "large undo preview repeated the first page");
             if (slice.NextOffset==null) break;

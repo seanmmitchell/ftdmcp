@@ -28,6 +28,8 @@ internal sealed partial class VesselInspector
     public void Reset()
     {
         InvalidateRegionPages();
+        selections.Clear();
+        materials=null;
         watches.Clear();
         combat.Clear();
         networks.Clear();

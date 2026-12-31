@@ -59,7 +59,7 @@ Use `allBlocks:true` in place of `block` only when the entire box should be clea
 
 Review the selected blocks and reversibility before applying. If the preview is still `preparing`, call `verify_edit` with its operation ID until it says `preview`. Apply once with the IDs and approval described above. The queue works from the outside inward and checks each target and its supports again. The batch can succeed partially. A changed or unsafe target is skipped and independent steps continue.
 
-For `pending` work, use `verify_edit` with `{"operationId":"<operation>","summary":true}` to see counts and exceptions. Omit `summary` for full results and live readback. Keep the same operation ID through timeouts.
+For `pending` work, use `verify_edit` with `{"operationId":"<operation>","summary":true}` to see counts and exceptions. Use `detail="full"` for full results and live readback. Large responses default to compact views. See [selection and paging examples](CLIENT-RELIABILITY.md#reuse-a-selection). Keep the same operation ID through timeouts.
 
 ## Missile banks
 

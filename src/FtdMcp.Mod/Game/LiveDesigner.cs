@@ -15,8 +15,11 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
     public string? LiveLabel { get; private set; }
     private float updateLabel;
 
-    EditOp[] IRemovalPlanner.SelectRemovals(string ship,RemovalSelection selection) =>
-        VesselInspector.SelectRemovals(Resolve(ship),selection);
+    EditOp[] IRemovalPlanner.SelectRemovals(string ship,RemovalSelection selection)
+    {
+        vessels.BindSelections(authority.Actor);
+        return vessels.PlanSelection(Resolve(ship),ship,directory.ActiveBrief(ship),selection);
+    }
 
     void IEngineeringReview.Review(string id,EditOp[] operations,Reply reply)
     {
@@ -47,6 +50,7 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
         var ship=Resolve(request.ShipId!);
         if (request.Action=="save_blueprint") return directory.Save(ship,request.Name!,request);
         if (request.Action=="design_brief") return directory.Brief(ship,request);
+        vessels.BindSelections(authority.Actor);
         request.Brief=directory.ActiveBrief(request.ShipId!);
         if (request.Action=="commission_ship" && request.Query==null && directory.DrivePolicies.TryGetValue(request.ShipId!,out var policy))
             request.Query=policy.Plan.Profile;
