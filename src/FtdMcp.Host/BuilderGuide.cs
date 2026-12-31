@@ -6,7 +6,7 @@ namespace FtdMcp.Host;
 public sealed class BuilderGuide
 {
     [McpServerResource(UriTemplate = "ftdmcp://guides/ftd-builder", Name = "ftd-builder", MimeType = "text/markdown")]
-    [Description("Optional From the Depths design, commissioning and session note guide. Read only when useful.")]
+    [Description("Optional From the Depths design, editing and session note guide. Read only when useful.")]
     public static string Read()
     {
         // Only resources/read needs the guide. Tool discovery and calls stand alone.
