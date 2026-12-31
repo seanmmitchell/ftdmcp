@@ -24,7 +24,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
     if (!$OutputDirectory) {
-        $OutputDirectory = if ($CompanionOnly) { 'artifacts/demo' } elseif ($Portable) { 'artifacts/portable' } else { 'artifacts/0.8.0-rc1' }
+        $OutputDirectory = if ($CompanionOnly) { 'artifacts/demo' } elseif ($Portable) { 'artifacts/portable' } else { 'artifacts/0.8.0-rc2' }
     }
     $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
     if (Test-Path -LiteralPath $output) {
