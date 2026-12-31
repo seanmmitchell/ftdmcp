@@ -4,7 +4,7 @@ using FtdMcp.Core;
 using FtdMcp.Host;
 using ModelContextProtocol.Protocol;
 
-internal static class SelectionChecks
+internal static partial class SelectionChecks
 {
     private static void Require(bool ok,string reason)
     {

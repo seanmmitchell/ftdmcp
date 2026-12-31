@@ -35,6 +35,7 @@ internal sealed partial class VesselInspector
         networks.Clear();
         index = null;
         snapshots.Clear();
+        regionMaps.Clear();
         ResetEngineering();
         nextTick = 0;
     }

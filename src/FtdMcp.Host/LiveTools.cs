@@ -93,10 +93,22 @@ public sealed partial class BuilderTools
     public string SearchBlocks(string query="", int offset=0) =>
         Live(new Request { Action="search_blocks", Query=query, Offset=offset });
 
-    [McpServerTool(Name="inspect_region", ReadOnly=true), Description("Read local [x,y,z] cell or inclusive min/max region up to 8192 cells on a live ship. Pass a prior revision for changes. Grid is main or a child index. Large matches return a selection ID. Use inspect_selection or detail=full with Data.PageToken and NextOffset.")]
+    [McpServerTool(Name="inspect_region", ReadOnly=true), Description("Read a local cell or inclusive min/max box (8192 cells). Default reads support revision, selection IDs and detail=full paging. Use mode=map for occupancy and optional fit [x,y,z]. Keep Data.SnapshotId for mode=reopen or compare on this ship. Maps last up to 10 minutes in Designer. Preview edits against live geometry.")]
     public string InspectRegion(string shipId, int[]? min=null, int[]? max=null, int[]? cell=null,
-        string? grid=null, string? revision=null, int offset=0,string? query=null,string? pageToken=null,string? detail=null) =>
-        Live(new Request { Action="inspect_region", ShipId=shipId, Min=min, Max=max, Cell=cell, Grid=grid, Revision=revision, Offset=offset,Query=query,PageToken=pageToken,Detail=detail??(offset>0 || pageToken!=null?"full":"auto") });
+        string? grid=null, string? revision=null, int offset=0,string? query=null,string? pageToken=null,string? detail=null,
+        string? mode=null,string? snapshotId=null,string[]? fields=null,int[]? fit=null,string? support=null)
+    {
+        if (mode!=null || snapshotId!=null || fields!=null || fit!=null || support!=null)
+        {
+            if (detail!=null || pageToken!=null || query!=null || revision!=null)
+                return Output(Reply.Fail("Map reads cover all cells. Omit detail, pageToken, query and revision."));
+            // A distinct action prevents an older mod silently returning a filtered block page.
+            return Live(new Request { Action="region_map",ShipId=shipId,Min=min,Max=max,Cell=cell,Grid=grid,
+                Plan=mode??(snapshotId==null?"map":"reopen"),SnapshotId=snapshotId,Offset=offset,
+                Fields=fields,Fit=fit,Support=support });
+        }
+        return Live(new Request { Action="inspect_region", ShipId=shipId, Min=min, Max=max, Cell=cell, Grid=grid, Revision=revision, Offset=offset,Query=query,PageToken=pageToken,Detail=detail??(offset>0 || pageToken!=null?"full":"auto") });
+    }
 
     [McpServerTool(Name="find_mounts", ReadOnly=true), Description("Find supported weapon pads and potential arc or clearance issues on this actual ship. Defaults to Twin 40mm Mk-H. Treat Suggested steps as candidates for preview_edit.")]
     public string FindMounts(string shipId,string? query=null,string? grid=null,int[]? cell=null,int offset=0,

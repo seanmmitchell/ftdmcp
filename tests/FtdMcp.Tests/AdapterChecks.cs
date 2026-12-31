@@ -48,6 +48,7 @@ internal static class AdapterChecks
             CheckGroupSettlement(unity,native,adapter);
             ClientReliabilityChecks.Region(native,adapter.Assembly);
             SelectionChecks.Run(native,adapter.Assembly);
+            SelectionChecks.RegionMaps(native,adapter.Assembly);
             VehicleChecks.Adapter(native,adapter);
             var configure=adapter.GetMethod("Configure",BindingFlags.Static|BindingFlags.NonPublic)!;
             var read=adapter.GetMethod("CombatSettings",BindingFlags.Static|BindingFlags.NonPublic)!;

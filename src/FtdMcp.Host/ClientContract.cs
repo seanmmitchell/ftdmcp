@@ -82,7 +82,7 @@ public static class ClientContract
         {
             if (node is not JsonObject field) continue;
             field["description"]??=Description(tool,key);
-            if (key is "cell" or "min" or "max" or "attachTo" or "destination" or "controllerCell" or "mainframeCell")
+            if (key is "cell" or "min" or "max" or "fit" or "attachTo" or "destination" or "controllerCell" or "mainframeCell")
             {
                 field["minItems"]=3;
                 field["maxItems"]=3;
@@ -106,6 +106,8 @@ public static class ClientContract
             string? choices=(tool,key) switch
             {
                 (_,"detail")=>"auto summary full exceptions",
+                ("inspect_region","mode")=>"map reopen compare",
+                ("inspect_region","support")=>"none below any",
                 ("refine_selection","mode")=>"filter union intersection subtract",
                 (_,"vehicleProfile" or "profile")=>"surface_ship hydrofoil submarine aircraft hovercraft land",
                 (_,"manualController")=>"waterSimple air",
@@ -209,7 +211,12 @@ public static class ClientContract
         "pageToken"=>"Stable region page token from the previous response. Keep the original filters and revision.",
         "summary"=>"Compact progress and exceptions. Omit for full readback.",
         "revision"=>"Previous revision from the same inspection and filters.",
+        "snapshotId" when tool=="inspect_region"=>"Frozen map ID. Reopen or compare with the same shipId and omit bounds.",
         "snapshotId"=>"Baseline ID returned by restore_design on this live grid.",
+        "mode" when tool=="inspect_region"=>"Map saves occupancy. Reopen reads the frozen map. Compare scans again and returns a new map and root differences.",
+        "fields"=>"Optional root columns: cell, name, guid, rotation, color, size, clipped, expectedBlock. Omit for just the map.",
+        "fit"=>"Positive [x,y,z] dimensions of an empty box. Returns a mask of candidate minimum corners.",
+        "support"=>"With fit, require contact below (-Y), on any face, or none (default). Contact is geometric only.",
         "assembly"=>"Saved assembly name from list_assemblies.",
         "name"=>"Name of this copy or saved assembly.",
         "beam"=>"Hull beam in metres.",
@@ -270,6 +277,11 @@ public static class ClientContract
         bool failed=result.IsError==true || ok.ValueKind==JsonValueKind.False;
         result.IsError=failed;
         var summary=new JsonObject { ["ok"]=!failed, ["tool"]=tool };
+        if (tool=="inspect_region" && data.TryGetProperty("Data",out var map) && map.ValueKind==JsonValueKind.Object &&
+            map.TryGetProperty("SnapshotId",out _))
+            foreach (var key in new[]{"SnapshotId","Revision","ShipId","Grid","ExpiresUtc","FitCount","Occupied","Total"})
+                if (map.TryGetProperty(key,out var value) && value.ValueKind!=JsonValueKind.Null)
+                    summary[JsonNamingPolicy.CamelCase.ConvertName(key)]=JsonNode.Parse(value.GetRawText());
         if (data.TryGetProperty("WaitExpired",out var expired)) summary["waitExpired"]=expired.GetBoolean();
         if (data.TryGetProperty("AttemptedOperationId",out var attempted) && attempted.ValueKind==JsonValueKind.String)
             summary["operationId"]=attempted.GetString();
