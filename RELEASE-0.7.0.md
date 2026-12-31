@@ -1,8 +1,8 @@
 # From the Depths MCP 0.7.0 RC5 (draft)
 
-**Windows x64 • FtD 4.4.5 • protocol 7 • 50 MCP tools**
+**Windows x64 • FtD 4.4.5 • protocol 7 • 51 MCP tools**
 
-The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC5 replaces the previous mod. Keep the old companion for rollback. The catalog includes 15 surface designs and three submarines.
+The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC5 replaces the previous mod. Keep the old companion for rollback. Restart the companion and run [`startup_check`](CLIENT-RELIABILITY.md#check-startup) to verify the loaded builds and preset counts. The catalog includes 15 surface designs and three submarines.
 
 ## Changes in RC5
 

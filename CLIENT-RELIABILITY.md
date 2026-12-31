@@ -6,7 +6,7 @@ Use a matching 0.7.0 mod and companion. The local bridge and multiplayer proposa
 
 | Need | Start here | Follow up |
 | --- | --- | --- |
-| Confirm the connected build | `inspect_construct` | Check `structuredContent.compatibility` and protocol. Refresh tool discovery after changing companions. |
+| Check the companion, presets and loaded mod | `startup_check` | Follow `nextAction`. Refresh tool discovery after restarting the companion. |
 | Identify a live copy | `list_ships` or `inspect_ship` | Keep the live ship ID. Use `inspect_systems` for child grids. |
 | Find drive settings | `describe_block` and `inspect_region` | Check locks, actual control modes and local root cells. |
 | Plan changes | `configure_vehicle`, `fit_propulsion` or `preview_edit` | Review the settings, linked changes, budget and permissions. |
@@ -15,17 +15,34 @@ Use a matching 0.7.0 mod and companion. The local bridge and multiplayer proposa
 | Read missed recoveries | `edit_status` | Keep the returned cursor for the next call with the same filter. |
 | Cancel or undo | `cancel_preview` or `undo_edit` | Cancellation stops unsent work. Preview undo eligibility before reversing a group. |
 
+## Check startup
+
+Call `startup_check` with no arguments after connecting. It validates the local catalog even when the game is closed. The first text block and `structuredContent` contain the same report. Use `status` to decide what to do next. A successful diagnostic call can report an unavailable game.
+
+| Status | What to do |
+| --- | --- |
+| `catalog_error` | Restart the companion from a fresh package folder and reconnect. Reinstall the package if the error persists. |
+| `bridge_unreachable` | Start the game with the mod enabled. You can still use `list_schematics` and `review_ship` offline. |
+| `unverified` | The mod replied but omitted information or rejected the check. Retry after loading finishes. If build details are missing, update the companion and reinstall its mod with the game closed. |
+| `incompatible` | Close the game, extract the intended package into a fresh folder and run `Install-Mod.cmd` there. The installer reuses an existing compiled mod in the package folder. Restart both processes and reconnect MCP. |
+| `designer_unavailable` | Open Neter Designer and join a team, then repeat the check. |
+| `ready` | Inspect the live target before previewing. In `mode: demo`, the responding peer is simulated. |
+
+The fingerprints identify the loaded companion and mod modules separately. They normally differ. The shared build revision covers the source files, and the catalog revision is the SHA-256 of each side's embedded fleet. A match requires the version, build label, protocol, build revision, catalog revision and preset count to agree. Unknown fields are `null`. For example, an unreachable bridge has no known mod protocol or match result.
+
+Use a fresh folder for each upgrade. Windows keeps an active companion executable open to protect dependencies that load later. Stop old stdio processes or restart the HTTP listener itself before refreshing discovery. A new HTTP connection to the same process still uses its loaded catalog.
+
 ## Client contract
 
 Stdio and loopback HTTP use one tool schema and one result filter. Tool discovery describes input fields, including coordinates, units, accepted choices and the purpose of approval flags. The inspection tools that also control trial state are marked as mixed operations. Use the read mode to leave a trial alone.
 
 The first text block retains the original JSON response. For replies with `Ok`, the result also contains a compact `structuredContent` object. Rejected requests set MCP `isError` and include guidance. Check the receipt status separately. A pending or partial batch can be a successful MCP request. A timeout or unknown outcome is never permission to replay a write.
 
-`inspect_construct` and `edit_status` report the companion build, mod build, protocol, tool count and companion features. If the client still sees a stale list, reconnect the MCP client and request tool discovery again. A capability in discovery describes the companion. Check the loaded mod match and the selected vehicle before planning work.
+`inspect_construct` and `edit_status` include the same compatibility fields under `structuredContent.compatibility` alongside companion features. Use `startup_check` when sharing diagnostics. It omits player paths, session data and live ship details.
 
 ## Reuse a selection
 
-Use the RC5 companion and mod together. Check for `reusableSelections` and `resultDetail` in compatibility reporting and verify the build match. The live Designer supplies the selections. The demo supports discovery and simulated receipts.
+Use the RC5 companion and mod together. Check `startup_check.companionFeatures` for `reusableSelections` and `resultDetail`. Confirm `matched=true` and `status="ready"` before a live preview. The live Designer supplies the selections. The demo supports discovery and simulated receipts.
 
 1. Call `inspect_region` with `{"shipId":"ship","min":[0,0,0],"max":[95,19,0],"query":"metal beam"}`. Large results include `Selection.SelectionId` in text and `selectionId` in structured output. Add `"detail":"summary"` to get an ID even for a small or empty result.
 2. Use `refine_selection` with the original ID and the following filter. Each box excludes every beam it touches, even when the anchor lies outside.
