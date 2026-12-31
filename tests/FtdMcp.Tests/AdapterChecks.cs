@@ -17,8 +17,14 @@ internal static class AdapterChecks
             const string fields="""
                 namespace UnityEngine
                 {
-                    public struct Vector3 { public float x,y,z; public float sqrMagnitude=>0f; public static Vector3 zero=>default; }
-                    public static class Time { public static int frameCount {get;set;} }
+                    public struct Vector3
+                    {
+                        public float x,y,z;
+                        public Vector3(float a,float b,float c) { x=a; y=b; z=c; }
+                        public float sqrMagnitude=>0f;
+                        public static Vector3 zero=>default;
+                    }
+                    public static class Time { public static int frameCount {get;set;} public static float time=>0; }
                     public struct Quaternion {}
                     public struct Color {}
                     public class Transform {}
@@ -41,6 +47,8 @@ internal static class AdapterChecks
             CheckNativeGroups(native,adapter);
             CheckGroupSettlement(unity,native,adapter);
             ClientReliabilityChecks.Region(native,adapter.Assembly);
+            SelectionChecks.Run(native,adapter.Assembly);
+            SelectionChecks.RegionMaps(native,adapter.Assembly);
             VehicleChecks.Adapter(native,adapter);
             var configure=adapter.GetMethod("Configure",BindingFlags.Static|BindingFlags.NonPublic)!;
             var read=adapter.GetMethod("CombatSettings",BindingFlags.Static|BindingFlags.NonPublic)!;
@@ -216,6 +224,21 @@ internal static class AdapterChecks
         var ship=native.GetType("RemovalFixture",true)!.GetMethod("LiveBridge")!.Invoke(null,null)!;
         var instance=Activator.CreateInstance(editor)!;
         var operation=editor.Assembly.GetType("FtdMcp.Core.EditOp",true)!;
+        var canBatch=editor.GetMethod("CanBatch",BindingFlags.NonPublic|BindingFlags.Static)!;
+        var stepType=editor.Assembly.GetType("FtdMcp.Core.EditStep",true)!;
+        bool Eligible(object input,double cost=0,double? available=null) => (bool)canBatch.Invoke(null,[
+            System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(input),operation),
+            System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(
+                new { Cost=cost,AvailableMaterials=available }),stepType)])!;
+        var root=native.GetType("RemovalFixture")!.GetMethod("At")!.Invoke(null,[ship,0,0])!;
+        var item=root.GetType().GetField("item")!.GetValue(root)!;
+        var component=item.GetType().GetField("ComponentId")!.GetValue(item)!;
+        var guid=component.GetType().GetField("Guid")!.GetValue(component)!.ToString();
+        var place=new { Action="place",Block=guid };
+        if (!Eligible(place) || Eligible(place,1) || Eligible(place,2,1) || !Eligible(place,2,2) ||
+            !Eligible(new { Action="configure",Settings=new { name="Trial" } }) ||
+            Eligible(new { Action="configure",Settings=new { name="Trial",shellIndex="1" } }))
+            throw new Exception("Wrong native batch eligibility");
         var ops=(Array)System.Text.Json.JsonSerializer.Deserialize(
             """[{"Action":"remove","Cell":[0,0,0],"Key":"a"},{"Action":"remove","Cell":[0,1,0],"Key":"b"}]""",
             operation.MakeArrayType())!;

@@ -22,6 +22,8 @@ if (args is ["--designer-proof"] or ["--demo-proof"])
 
 int passed = 0;
 string[] stdioTools=[];
+const string guideUri = "ftdmcp://guides/ftd-builder";
+string builderGuide = "";
 void Check(string test, Action body)
 {
     body();
@@ -69,11 +71,19 @@ Check("Idle cleanup waits for both the quiet period and the previous collection 
 });
 Check("Idle previews release capacity while reviewed and submitted plans survive",PlanChecks.IdlePreviews);
 Check("Startup preserves previews and redacts bridge details", StartupChecks.Contract);
+Check("Large replies keep every object whole, resume exactly and end with the omission", ResponseLimitChecks.Pages);
+Check("Oversized plans are omitted whole and previewed in full by saved ID", ResponseLimitChecks.Plans);
+Check("Trimming never hides uncertain work or changes the outcome", ResponseLimitChecks.Safety);
+Check("Saved lists expire, stay on one ship and evict the oldest", ResponseLimitChecks.Lifetime);
 Check("Rejected single and multipart previews preserve undo history",PlanChecks.RejectedPreviewHistory);
+Check("Bounded independent placement and configuration dispatch",PlanChecks.IndependentDispatch);
+Check("Occupancy masks and geometric contact against exhaustive search",SelectionChecks.VolumeSearch);
 Check("360-step staged preview, grouped verification, cancellation and selective undo",PlanChecks.Multi);
 Check("Interrupted uploads can be found, resumed and protected from stale cancellation",PlanChecks.UploadRecovery);
 Check("Cancellation and revocation immediately distinguish unsent work from in-flight changes",PlanChecks.CancellationReadback);
 Check("Material retries preserve priority without rescanning unfunded steps after every dispatch",PlanChecks.MaterialRescan);
+Check("A fresh readback can disagree with a recorded success without changing history",LiveChecks.ChangedReadback);
+Check("Default compact receipts, active readback, stable exception paging and replay protection",LiveChecks.DetailViews);
 Check("Guest summaries retain full totals and mixed unknown outcomes warn against replay",ClientReliabilityChecks.GuestResults);
 Check("Recovery evidence after reconnect, cursors and effective settings",PlanChecks.Repair);
 Check("Bulk replacement selector freezes source identity, rotation and matching roots",PlanChecks.Selections);
@@ -90,6 +100,7 @@ Check("Slow material checks yield and resume without starving eligible steps",Pl
 Check("one new dispatch per frame after prior native verification", LiveChecks.DispatchCadence);
 Check("spending priority, queue resumption, cancellation, dependencies and retries", LiveChecks.Recovery);
 Check("F8 approval follows the exact reviewed operation across clients", LiveChecks.Voice);
+Check("in-game banner summarizes the offer without an approval prompt",LiveChecks.Banner);
 Check("guest proposals need a separate, single-use host decision",LiveChecks.Proposal);
 
 Check("stock and resized hulls have connected shells, sealed interiors and free mounts",
@@ -488,13 +499,17 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         {
             var result = Rpc("tools/call", new { name, arguments });
             var text = result.GetProperty("content")[0].GetProperty("text").GetString()!;
+            using (var original = JsonDocument.Parse(text))
+                Require(JsonElement.DeepEquals(result.GetProperty("structuredContent").GetProperty("reply"), original.RootElement),
+                    name + " structured reply differs from its text");
             return JsonSerializer.Deserialize<Reply>(text)!;
         }
         var init = Rpc("initialize",new { protocolVersion = "2025-11-25", capabilities = new {}, clientInfo = new { name = "test", version = "1" } });
         Require(init.TryGetProperty("serverInfo", out _));
+        Require(!init.TryGetProperty("instructions", out _), "Stdio should start without a prescribed workflow.");
         child.StandardInput.WriteLine("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
         var tools=Rpc("tools/list",new {}).GetProperty("tools").EnumerateArray().ToArray();
-        Require(tools.Length>=48 && tools.Any(x=>x.GetProperty("name").GetString()=="edit_status"));
+        Require(tools.Length>=52 && tools.Any(x=>x.GetProperty("name").GetString()=="edit_status"));
         Require(tools.Single(t=>t.GetProperty("name").GetString()=="startup_check")
             .GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
         var startup=Rpc("tools/call",new {name="startup_check",arguments=new {}});
@@ -506,6 +521,36 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         foreach (var tool in tools)
             foreach (var field in tool.GetProperty("inputSchema").GetProperty("properties").EnumerateObject())
                 Require(field.Value.TryGetProperty("description",out var description) && !string.IsNullOrWhiteSpace(description.GetString()),field.Name);
+        foreach (string name in new[] { "inspect_selection","refine_selection","release_selection","inspect_damage",
+            "inspect_region","inspect_geometry","preview_edit","apply_edit","verify_edit","cancel_preview","undo_edit" })
+        {
+            var fields=tools.Single(t=>t.GetProperty("name").GetString()==name).GetProperty("inputSchema").GetProperty("properties");
+            if (name is "inspect_selection" or "refine_selection" or "release_selection" or "inspect_geometry")
+                Require(fields.TryGetProperty("selectionId",out _),name);
+            if (name=="inspect_region")
+                Require(fields.GetProperty("fit").GetProperty("maxItems").GetInt32()==3 &&
+                    fields.GetProperty("mode").GetProperty("enum").EnumerateArray().Any(m=>m.GetString()=="compare") &&
+                    fields.TryGetProperty("snapshotId",out _) && fields.TryGetProperty("fields",out _),"map schema");
+            if (name is not ("release_selection" or "inspect_geometry"))
+                Require(fields.GetProperty("detail").GetProperty("enum").GetArrayLength()>=4,name);
+        }
+        Require(Rpc("tools/call",new { name="verify_edit",arguments=new {operationId="old",summary=false,detail="full"} })
+            .GetProperty("isError").GetBoolean(),"conflicting detail controls");
+        Require(tools.Single(t=>t.GetProperty("name").GetString()=="preview_edit").GetProperty("inputSchema")
+            .GetProperty("properties").TryGetProperty("selectionId",out _),"saved plan input missing");
+        var gone=Rpc("tools/call",new { name="preview_edit",arguments=new {shipId="s",selectionId="plan_gone"} });
+        Require(gone.GetProperty("isError").GetBoolean() && gone.GetProperty("content")[0].GetProperty("text").GetString()!
+            .Contains("Saved list unavailable"),"missing plan was not reported");
+        var badFilter=Rpc("tools/call",new { name="refine_selection",arguments=new {shipId="s",selectionId="sel",
+            filter=new { exclud=new[] { "wrong" } }}});
+        Require(badFilter.GetProperty("isError").GetBoolean() &&
+            badFilter.GetProperty("content")[0].GetProperty("text").GetString()!.Contains("Unsupported selection filter"),
+            "unsupported filter dropped silently");
+        var broad=Rpc("tools/call",new { name="preview_edit",arguments=new { shipId="s",
+            remove=new { selectionId="sel",exclude=new[] { "missing filter step" } }}});
+        Require(broad.GetProperty("isError").GetBoolean() &&
+            broad.GetProperty("content")[0].GetProperty("text").GetString()!.Contains("Unsupported edit selector"),
+            "unexpected preview constraint was ignored");
         var rejected=Rpc("tools/call",new {name="preview_edit",arguments=new {shipId="none"}});
         Require(rejected.GetProperty("isError").GetBoolean(),"A rejected tool call must set MCP isError.");
         var stats=Call("edit_status",new {});
@@ -656,6 +701,28 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         Require(reverse.Receipt?.Status=="reversed",reverse.Message);
         Require(Call("inspect_ship",new {shipId=twins[0].ShipId}).Ships!.Single().Blocks==copies[0].Blocks);
         Require(Call("cancel_preview",new {shipId=twins[0].ShipId,revoke=true}).Ok);
+
+        // Complete the entire scenario before requesting any guidance.
+        var skill = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "SKILL.md"));
+        int headerEnd = Array.IndexOf(skill, "---", 1);
+        Require(skill[0] == "---" && headerEnd > 1, "Builder skill metadata missing.");
+        builderGuide = string.Join("\n", skill.Skip(headerEnd + 1)).Trim();
+        var claude = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "claude", "SKILL.md"));
+        Require(claude.Take(headerEnd + 1).SequenceEqual(skill.Take(headerEnd + 1)), "Claude Code skill metadata differs from the shared skill.");
+        var unknown = System.Text.RegularExpressions.Regex.Matches(builderGuide, "`([a-z]+(?:_[a-z]+)+)`")
+            .Select(m => m.Groups[1].Value).Except(stdioTools).ToArray();
+        Require(unknown.Length == 0, $"Builder guide names unknown tools: {string.Join(", ", unknown)}");
+        var resources = Rpc("resources/list", new {}).GetProperty("resources").EnumerateArray();
+        var guide = resources.Single(r => r.GetProperty("uri").GetString() == guideUri);
+        Require(guide.GetProperty("mimeType").GetString() == "text/markdown");
+        var page = Rpc("resources/read", new { uri = guideUri }).GetProperty("contents")[0];
+        Require(builderGuide.Length > 0 && page.GetProperty("text").GetString() == builderGuide,
+            "Stdio should serve the builder guide on demand.");
+        Require(tools.Single(t => t.GetProperty("name").GetString() == "builder_guide")
+            .GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+        var guideCall = Rpc("tools/call", new { name = "builder_guide", arguments = new {} });
+        Require(guideCall.GetProperty("content")[0].GetProperty("text").GetString() == builderGuide,
+            "The builder_guide tool and resource differ over stdio.");
         child.StandardInput.Close();
         Require(child.WaitForExit(5000) && child.ExitCode == 0);
     }
@@ -732,6 +799,7 @@ async Task VerifyHttp(bool live, bool fixture=false)
         }
         await using var transport = new HttpClientTransport(new() { Endpoint = endpoint }, http);
         await using var client = await McpClient.CreateAsync(transport, cancellationToken: ct);
+        Require(string.IsNullOrEmpty(client.ServerInstructions), "HTTP should start without a prescribed workflow.");
         var tools = await client.ListToolsAsync(cancellationToken: ct);
         Require(tools.Select(t=>t.Name).Order().SequenceEqual(stdioTools),"HTTP and stdio discovery differ.");
         if (!live)
@@ -746,6 +814,12 @@ async Task VerifyHttp(bool live, bool fixture=false)
         var fleet = await client.CallToolAsync("list_schematics", cancellationToken: ct);
         using var json = JsonDocument.Parse(((TextContentBlock)fleet.Content[0]).Text);
         Require(json.RootElement.GetArrayLength() == Catalog.Designs.Count);
+        var guide = await client.ReadResourceAsync(guideUri, cancellationToken: ct);
+        Require(guide.Contents.Single() is TextResourceContents content && content.Text == builderGuide,
+            "HTTP and stdio builder guides differ.");
+        var guideCall = await client.CallToolAsync("builder_guide", cancellationToken: ct);
+        Require(guideCall.Content.Single() is TextContentBlock guideText && guideText.Text == builderGuide,
+            "The builder_guide tool and resource differ over HTTP.");
     }
     finally
     {

@@ -14,9 +14,9 @@ public sealed partial class BuilderTools
     public string DesignBrief(string shipId,string mode="read",DesignBrief? brief=null,string? fileId=null,string? sourceShipId=null) =>
         Live(new Request { Action="design_brief",ShipId=shipId,Plan=mode,Brief=brief,Query=fileId,Target=sourceShipId });
 
-    [McpServerTool(Name="inspect_damage",ReadOnly=true),Description("Page live damage, destroyed blocks and scheduled repairs across hull and child grids. Optional snapshotId from restore_design distinguishes missing blocks from known edits. Filter by grid or query. Refresh after combat.")]
-    public string InspectDamage(string shipId,string? snapshotId=null,string? grid=null,string? query=null,int offset=0) =>
-        Live(new Request { Action="inspect_damage",ShipId=shipId,SnapshotId=snapshotId,Grid=grid,Query=query,Offset=offset });
+    [McpServerTool(Name="inspect_damage",ReadOnly=true),Description("Page live damage, destroyed blocks and scheduled repairs across hull and child grids. Optional snapshotId from restore_design distinguishes missing blocks from known edits. Filter by grid or query. Use inspect_selection for large results. Refresh after combat.")]
+    public string InspectDamage(string shipId,string? snapshotId=null,string? grid=null,string? query=null,int offset=0,string? detail=null) =>
+        Live(new Request { Action="inspect_damage",Detail=detail??(offset>0?"full":"auto"),ShipId=shipId,SnapshotId=snapshotId,Grid=grid,Query=query,Offset=offset });
 
     [McpServerTool(Name="assess_repair",ReadOnly=true),Description("Assess repair bots, queued repairs, damage by system, estimated material exposure, access and observed health recovery. Call again after several simulation seconds for a rate. Never fires or moves the ship.")]
     public string AssessRepair(string shipId) => Live(new Request { Action="assess_repair",ShipId=shipId });

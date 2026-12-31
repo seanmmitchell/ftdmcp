@@ -65,6 +65,8 @@ internal static class Startup
         var (status, action) = Diagnose(reached, matched, reply.DesignerAvailable, probeRejected);
         return new JsonObject {
             ["status"] = status, ["nextAction"] = action, ["advertisedTools"] = ClientContract.ToolCount,
+            ["companionFeatures"] = new JsonArray("linkedPlans", "recoveryReports", "regionPaging",
+                "groupedUndo", "adaptivePlan", "bulkRemoval", "bulkReplacement", "reusableSelections", "resultDetail", "regionMaps", "wholeObjects", "savedPlans"),
             ["companionVersion"] = LiveOptions.Version, ["companionBuild"] = LiveOptions.BuildId,
             ["expectedProtocol"] = LiveEdits.Protocol, ["companionFingerprint"] = Local.Fingerprint,
             ["companionBuildRevision"] = Local.BuildRevision, ["companionCatalogRevision"] = Local.CatalogRevision,

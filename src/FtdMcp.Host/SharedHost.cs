@@ -31,6 +31,8 @@ internal static class SharedHost
         var start=new ProcessStartInfo(Environment.ProcessPath!)
         {
             UseShellExecute=false,CreateNoWindow=true,
+            // The worker outlives the first chat. Do not keep that chat's project folder in use.
+            WorkingDirectory=AppContext.BaseDirectory,
             RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true
         };
         if (Path.GetFileNameWithoutExtension(start.FileName).Equals("dotnet",StringComparison.OrdinalIgnoreCase))
@@ -122,6 +124,12 @@ internal static class SharedHost
             {
                 pipe.Dispose();
                 return;
+            }
+            catch (IOException)
+            {
+                // This relay left before the connection completed. Other chats still need the worker.
+                pipe.Dispose();
+                continue;
             }
             clients.Add(Serve(pipe,options,provider));
         }

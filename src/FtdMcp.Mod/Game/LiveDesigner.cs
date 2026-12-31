@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FtdMcp.Mod;
 
-internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
+internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner, IIndependentEditPort
 {
     private readonly NativeEditor editor=new();
     private readonly VesselInspector vessels=new();
@@ -15,8 +15,10 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
     public string? LiveLabel { get; private set; }
     private float updateLabel;
 
-    EditOp[] IRemovalPlanner.SelectRemovals(string ship,RemovalSelection selection) =>
-        VesselInspector.SelectRemovals(Resolve(ship),selection);
+    EditOp[] IRemovalPlanner.SelectRemovals(string ship,RemovalSelection selection)
+    {
+        return vessels.PlanSelection(Resolve(ship),ship,directory.ActiveBrief(ship),selection);
+    }
 
     void IEngineeringReview.Review(string id,EditOp[] operations,Reply reply)
     {
@@ -37,7 +39,15 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
         return directory.Resolve(ship);
     }
 
-    string ILivePort.Actor => yard.Active ? authority.Actor : "";
+    string ILivePort.Actor
+    {
+        get
+        {
+            var actor=yard.Active ? authority.Actor : "";
+            vessels.BindSelections(actor);
+            return actor;
+        }
+    }
     string ILivePort.Name(string id) => Resolve(id).GetBlueprintName();
     string? ILivePort.Denied(string id) => Authority.DeniedForShip(Resolve(id));
     Reply ILivePort.Read(Request request)
@@ -82,6 +92,8 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
         return step;
     }
 
+    bool IIndependentEditPort.CanBatch(EditOp op,EditStep check) => NativeEditor.CanBatch(op,check);
+
     EditStep ILivePort.Submit(string id,EditOp op,string key)
     {
         var ship=Resolve(id);
@@ -106,9 +118,7 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
             vessels.Tick();
             if (Time.unscaledTime<updateLabel) return;
             updateLabel=Time.unscaledTime+.25f;
-            var state=new Reply();
-            live.Describe(state);
-            LiveLabel=state.Offer?.Description;
+            LiveLabel=live.OfferBanner();
         }
         catch (Exception ex)
         {

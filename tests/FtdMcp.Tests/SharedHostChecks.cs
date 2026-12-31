@@ -33,6 +33,9 @@ internal static class SharedHostChecks
             var tools=await Call("tools/list",new {});
             if (!tools.GetProperty("tools").EnumerateArray().Select(t=>t.GetProperty("name").GetString()).Order()
                 .SequenceEqual(expected)) throw new Exception("Shared discovery differs from stdio.");
+            var guide=await Call("resources/read",new {uri="ftdmcp://guides/ftd-builder"});
+            if (guide.GetProperty("contents")[0].GetProperty("text").GetString()!=BuilderGuide.Read())
+                throw new Exception("Shared resources differ from stdio.");
             var startup=await Call("tools/call",new {name="startup_check",arguments=new {}});
             StartupChecks.Ready(startup.GetProperty("structuredContent"),expected.Length);
             return pid;

@@ -1,6 +1,6 @@
-# FtD MCP 0.7.0 · Combat systems
+# FtD MCP 0.8.0 · Combat systems
 
-Use the matching 0.7.0 mod and companion. Version 0.7 uses live protocol 7. The combat and [engineering tools](ENGINEERING.md) require Designer. The offline demo can test discovery, approvals and basic placement. It cannot supply combat readings or write player files.
+Use the matching 0.8.0 mod and companion. Version 0.8 uses live protocol 7. The combat and [engineering tools](ENGINEERING.md) require Designer. The offline demo can test discovery, approvals and basic placement. It cannot supply combat readings or write player files.
 
 ## Start with a copy
 
@@ -11,7 +11,7 @@ Use the matching 0.7.0 mod and companion. Version 0.7 uses live protocol 7. The 
 
 ## Apply a reviewed change
 
-Pass `Suggested` as `operations` to `preview_edit` on the same ship. Keep the returned `PreviewId` and `Receipt.OperationId`. When the receipt says `preparing`, poll `verify_edit` using that operation ID. Inspect each step, its status, affected grid and cell, material cost and reversibility. Valid independent steps can proceed when others fail. Use `dependsOn` for true prerequisites.
+Pass `Suggested` as `operations` to `preview_edit` on the same ship. Keep the returned `PreviewId` and `Receipt.OperationId`. When the receipt says `preparing`, use `verify_edit` with the same operation ID. For example, `{"operationId":"fit-1","waitMs":5000,"summary":true}` waits for review, completion, a blocker or uncertainty. Omit `waitMs` or pass zero to read immediately. The maximum is 30000 ms. The companion checks at intervals of 100 to 500 ms. A timeout returns the last observed page with `WaitExpired: true` (`waitExpired` in structured output). If no read finished, it reports the attempted ID without inventing counts. Continue checking that ID. Timing out or disconnecting only ends the wait. Never replay the edit. Inspect each step, its status, affected grid and cell, material cost and reversibility. Valid independent steps can proceed when others fail. Use `dependsOn` for true prerequisites.
 
 A local live edit preview expires after 30 minutes without review. The timer starts when preparation finishes. Reading the preview with `verify_edit` or repeating its matching preview request renews it. Once expired, inspect the ship again and review a fresh preview before applying. Expiry leaves submitted edits, receipts, undo history and session approval intact. Guest proposals and incomplete uploads keep their own time limits.
 
@@ -43,9 +43,9 @@ For a material change, prefer one `preview_edit` with a `replace` selector. This
 {"shipId":"<ship>","operationId":"refit-trial-01","replace":{"min":[-2,0,-6],"max":[2,0,-2],"block":"<source GUID>","withBlock":"<replacement GUID>"}}
 ```
 
-Check the selected roots with `verify_edit`. Replacement preserves rotation and colour and requires an identical footprint. The native refit and erase shortcuts require an exact match to approved targets. Other selections use bounded dispatches with shared connectivity checks when safe. See the [test guide](RELEASE-0.7.0.md) for cancellation and undo.
+Check the selected roots with `verify_edit`. Replacement preserves rotation and colour and requires an identical footprint. The native refit and erase shortcuts require an exact match to approved targets. Other selections use bounded dispatches with shared connectivity checks when safe. See the [test guide](RELEASE-0.8.0.md) for cancellation and undo.
 
-Use one `preview_edit` and one `apply_edit` for the whole group. All 0.7.0 builds accept an `operations` array with one `{"action":"remove","cell":[x,y,z]}` per block root. Use that form for mixed edits and guest proposals.
+Use one `preview_edit` and one `apply_edit` for the whole group. All 0.8.0 builds accept an `operations` array with one `{"action":"remove","cell":[x,y,z]}` per block root. Use that form for mixed edits and guest proposals.
 
 A local player or host can pass `remove` instead of `operations`. Inspect the region first. The examples use illustrative ship-local cells.
 
@@ -63,7 +63,7 @@ Use `allBlocks:true` in place of `block` only when the entire box should be clea
 
 Review the selected blocks and reversibility before applying. If the preview is still `preparing`, call `verify_edit` with its operation ID until it says `preview`. Apply once with the IDs and approval described above. The queue works from the outside inward and checks each target and its supports again. The batch can succeed partially. A changed or unsafe target is skipped and independent steps continue.
 
-For `pending` work, use `verify_edit` with `{"operationId":"<operation>","summary":true}` to see counts and exceptions. Omit `summary` for full results and live readback. Keep the same operation ID through timeouts.
+For `pending` work, use `verify_edit` with `{"operationId":"<operation>","summary":true}` to see counts and exceptions. Use `detail="full"` for full results and live readback. Large responses default to compact views. See [selection and paging examples](CLIENT-RELIABILITY.md#reuse-a-selection). Keep the same operation ID through timeouts.
 
 ## Missile banks
 

@@ -1,8 +1,19 @@
-# From the Depths MCP 0.7.0 RC4
+# From the Depths MCP 0.7.0 RC5 (draft)
 
-**Windows x64 • FtD 4.4.5 • protocol 7 • 48 MCP tools**
+**Windows x64 • FtD 4.4.5 • protocol 7 • 51 MCP tools**
 
-The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC4 replaces the previous mod. Keep the old companion for rollback. Restart the companion and run [`startup_check`](CLIENT-RELIABILITY.md#check-startup) to verify the loaded builds and preset counts.
+The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC5 replaces the previous mod. Keep the old companion for rollback. Restart the companion and run [`startup_check`](CLIENT-RELIABILITY.md#check-startup) to verify the loaded builds and preset counts. The catalog includes 15 surface designs and three submarines.
+
+## Changes in RC5
+
+- Use [inspect_region maps](GEOMETRY.md#find-space-with-a-saved-map) to search for empty boxes and compare snapshots across reconnects. The original detailed and selection reads remain available.
+
+- Independent structural placements and reversible local settings such as names, weapon limits and PID gains can share one scheduler dispatch. Each still has a separate native command or setting change, verification and undo record. Overlapping footprints, dependencies, guest proposals, pumps, automatic drive setup and changes to shared systems use the serial path.
+- Compare identical 96-step plans on fresh disposable copies with `MaxGroup` set to 1 and then 8. Restart after each settings change. Use `Measure-BulkEdit.ps1` with the same operations file for both runs. Test supported structural placements and name changes separately. Compare `Timing.Dispatches`, `Timing.LargestDispatch`, `Timing.FrameP95Ms`, `VerifiedRootsPerSecond` and final cells and settings. Check cancellation, one changed target and selective undo before relying on grouped behavior.
+
+- Use `inspect_selection`, `refine_selection` and `release_selection` with selections from region or damage reads. Preview removals and replacements by ID and check the highlighted footprints in `inspect_geometry`.
+- Large results now default to summaries. Clients that enumerate rows should request `detail="full"` explicitly. See the [migration guide](CLIENT-RELIABILITY.md#reuse-a-selection).
+- Before release, verify expiry, edits between preview and dispatch, review prompts, guest proposals and frame time in a disposable Designer session.
 
 ## Review fixes in RC4
 
@@ -35,7 +46,7 @@ The portable ZIP includes a self-contained companion and a mod compiler. Extract
 | Adaptive tuning | Reconciliation recognizes an exact restoration on the original drive. Cancelling an old completed job leaves current tuning alone. | Undo temporary tuning under the active grant, save a new personal blueprint, then revoke editing. |
 | Progress | Readback pages no longer overlap. Material scans resume on later ticks. Unchanged receipt rows are reused internally, and metadata-only changes survive reconnects. | Follow `NextOffset` until absent. Count distinct keys against `Receipt.Total`. |
 
-When reading completed live jobs, `verify_edit` returns **up to 16 steps per page**. Use counts for totals. Use `summary: true` to retrieve only exceptions. Check the exact build ID `0.7.0-rc4` on both ends because all four candidates use protocol 7.
+When reading completed live jobs, `verify_edit` returns **up to 16 steps per page**. Use counts for totals. Use `summary: true` to retrieve only exceptions. Check the exact build ID `0.7.0-rc5` on both ends because these candidates use protocol 7.
 
 ## Start a test session
 
@@ -71,7 +82,7 @@ For timings, use **Measure-BulkEdit.ps1** in PowerShell 7.3 or later. Its defaul
 ./Measure-BulkEdit.ps1 -Executable ./ftdmcp.exe -ShipId '<id>' -ExpectedName 'Trial'
 ```
 
-Use matched fresh copies, game speed, scene and load. Compare 16, 80, 150 and 256 roots against the old build. Try 360 roots on RC4. Record verified roots per second, p95 frame interval, cancelled and unknown roots, material change, untouched neighbours and journal writes. The target is double the verified throughput with no more than a 10% increase in p95 frame interval. This target has not been measured in Designer.
+Use matched fresh copies, game speed, scene and load. Compare 16, 80, 150 and 256 roots against the old build. Try 360 roots on RC5. Record verified roots per second, p95 frame interval, cancelled and unknown roots, material change, untouched neighbours and journal writes. The target is double the verified throughput with no more than a 10% increase in p95 frame interval. This target has not been measured in Designer.
 
 ## Optional settings
 

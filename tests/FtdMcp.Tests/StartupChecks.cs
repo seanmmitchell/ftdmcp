@@ -25,9 +25,11 @@ internal static class StartupChecks
     {
         private readonly LocalClient offline = new(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
         private int step;
+        private readonly WaitChecks.Bridge waits=new();
 
         public Reply Send(Request request)
         {
+            if (request.Action=="verify_edit") return waits.Send(request);
             Require(request.Action == "startup" && request.Protocol == LiveEdits.Protocol, "Unexpected bridge call");
             int state = step++ % 8;
             if (state == 0) return offline.Send(request);
@@ -49,6 +51,10 @@ internal static class StartupChecks
     {
         Require(report.GetProperty("status").GetString() == "ready" && report.GetProperty("matched").GetBoolean() &&
             report.GetProperty("advertisedTools").GetInt32() == toolCount, "Ready build and discovery disagree");
+        var features=report.GetProperty("companionFeatures").EnumerateArray().Select(f=>f.GetString()).ToArray();
+        Require(features.Contains("reusableSelections") && features.Contains("resultDetail") && features.Contains("regionMaps") &&
+            features.Contains("wholeObjects") && features.Contains("savedPlans"),
+            "Startup omitted selection and detail capabilities");
         Require(report.GetProperty("expectedProtocol").GetInt32() == LiveEdits.Protocol &&
             report.GetProperty("modProtocol").GetInt32() == LiveEdits.Protocol, "Protocol mismatch");
         foreach (var side in new[] { "companion", "mod" })
@@ -120,6 +126,7 @@ internal static class StartupChecks
     internal static async Task Sequence(McpClient client, CancellationToken ct)
     {
         var tools = await client.ListToolsAsync(cancellationToken:ct);
+        await WaitChecks.Sequence(client,ct);
         Require(tools.Single(t=>t.Name=="list_schematics").Description?.StartsWith($"List {Catalog.Designs.Count} ") == true,
             "Wrong discovery count");
         foreach (var expected in new[] { "bridge_unreachable", "designer_unavailable", "incompatible",

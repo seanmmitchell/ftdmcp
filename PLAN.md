@@ -1,8 +1,17 @@
 # Designer verification and design revisions
 
+## 0.8.0 RC1
+
+- [ ] Check waitable verification, grouped placement and configuration, and occupancy maps after reconnecting to a disposable Designer ship.
+
+## 0.7.0 RC5
+
+- [x] Check 52 tools over stdio and HTTP, including `builder_guide`, `startup_check` and the three selection tools. Compare a frozen selection against explicit cells through preview using the 480-beam fixture.
+- [ ] Measure live selection capture, refinement, overlay, dispatch and readback costs on a disposable ship. Include guest and host approval checks.
+
 ## 0.7.0 RC4
 
-Use the [candidate guide](RELEASE-0.7.0.md) and disposable copies in Designer. This is a staged build for player testing.
+Use the [candidate guide](RELEASE-0.8.0.md) and disposable copies in Designer. This is a staged build for player testing.
 
 - [x] Compile against the installed 4.4.5 libraries. Check 48 tools, startup diagnostics over stdio and HTTP, all 18 presets, linked plans, partial cancellation, grouped undo, recovery reporting and six-profile tuning calculations offline.
 - [ ] Run `startup_check` from a fresh client at the game menu and again in Neter Designer. Check for `designer_unavailable` followed by `ready` with the same mod fingerprint.

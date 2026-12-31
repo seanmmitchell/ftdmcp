@@ -41,26 +41,32 @@ internal sealed partial class VesselInspector
         string key=r.ShipId+"/"+string.Join(",",lo)+"/"+string.Join(",",hi)+"/"+r.Query;
         int size=LiveOptions.Current.PageSize;
         if (r.Offset<0) return Reply.Fail("Use a nonnegative page offset.");
+        bool compact=r.Detail is "summary" or "exceptions";
         if (r.PageToken!=null)
         {
+            if (compact) return Reply.Fail("Start a new selection without pageToken.");
             var saved=regionPages.FirstOrDefault(p=>p.Token==r.PageToken && p.Since==r.Revision &&
                 p.Basis.MatchesGrid(grid,key));
             if (saved==null || saved.Alive!=grid.AllBasicsRestricted.GetNumberAliveBlocks() ||
                 r.Offset>=saved.Anchors.Count) return RefreshRegion();
-            return CachedRegion(grid,saved,r.Offset,size,lo,hi,volume,terms);
+            var cached=CachedRegion(grid,saved,r.Offset,size,lo,hi,volume,terms);
+            return cached.Ok?InlinePage(cached,r,saved.Anchors.Count,Math.Min(size,saved.Anchors.Count-r.Offset)):cached;
         }
         var before=snapshots.FirstOrDefault(s=>s.Token==r.Revision && s.MatchesGrid(grid,key));
+        if (r.Revision!=null && before==null && r.Detail is "auto" or "summary" or "exceptions")
+            return Reply.Fail("Unknown region revision. Restart without revision.");
         var after=new Snapshot { Grid=new WeakReference<AllConstruct>(grid),Bounds=key };
         // Share neighbour state only within this synchronous read. The next request reads afresh.
         var states=new Dictionary<Block,string>();
-        var page=new List<object>(size);
+        // Defer settings and footprint expansion until we know the complete match count.
+        var page=new List<(Block block,string revision)>(size);
         var removed=new List<int[]>();
         var index=new RegionPage { Since=r.Revision, Delta=before!=null };
         bool InPage((int x,int y,int z) anchor)
         {
             int i=index.Anchors.Count;
             index.Anchors.Add(anchor);
-            return i>=r.Offset && i-r.Offset<size;
+            return !compact && i>=r.Offset && i-r.Offset<size;
         }
         var seen=new HashSet<Block>();
         int occupied=0;
@@ -77,7 +83,7 @@ internal sealed partial class VesselInspector
             string revision=NativeEditor.BlockRevision(block,states);
             after.Blocks[anchor]=revision;
             if (before!=null && before.Blocks.TryGetValue(anchor,out var prior) && revision==prior) continue;
-            if (InPage(anchor)) page.Add(BlockInfo(block,revision,states.TryGetValue(block,out var state)?state:null));
+            if (InPage(anchor)) page.Add((block,revision));
         }
         if (before!=null)
             foreach (var p in before.Blocks.Keys)
@@ -95,12 +101,39 @@ internal sealed partial class VesselInspector
         index.Total=seen.Count;
         index.Occupied=occupied;
         index.Alive=grid.AllBasicsRestricted.GetNumberAliveBlocks();
+        int count=index.Anchors.Count;
+        var result=compact || r.Detail=="auto" && count>size ? null :
+            RegionResult(grid,index,r.Offset,size,lo,hi,volume,page.Select(row=>BlockInfo(row.block,row.revision,
+                states.TryGetValue(row.block,out var state)?state:null)).ToList(),removed);
+        if (result==null || r.Detail=="auto" && OverLimit(result))
+        {
+            if (r.Offset!=0) return Reply.Fail("Start at offset 0 to create a selection.");
+            IEnumerable<Member> Capture()
+            {
+                foreach (var p in index.Anchors)
+                {
+                    var cell=new Vector3i(p.x,p.y,p.z);
+                    if (!index.Basis.Blocks.ContainsKey(p))
+                    {
+                        yield return Missing(grid,cell,"removed");
+                        continue;
+                    }
+                    var b=grid.AllBasicsRestricted.GetBlockViaLocalPosition(cell);
+                    if (b==null || b.LocalPosition!=cell) throw new ArgumentException("Region changed during selection. Refresh.");
+                    var member=CaptureMember(grid,b,r.Brief,states.TryGetValue(b,out var state)?state:null);
+                    member.Clipped=member.Cells.Any(c=>!Inside(c,lo,hi));
+                    yield return member;
+                }
+            }
+            return Freeze(grid.IsMain?(MainConstruct)grid:grid.Main,r,GridId(grid),Capture(),index.Basis.Token,
+                new { Min=lo,Max=hi,Query=r.Query,index.Delta,index.Occupied,Matching=index.Basis.Blocks.Count });
+        }
         if (index.Anchors.Count-r.Offset>size)
         {
             regionPages.Enqueue(index);
             while (regionPages.Count>12) regionPages.Dequeue();
         }
-        return RegionResult(grid,index,r.Offset,size,lo,hi,volume,page,removed);
+        return InlinePage(result,r,count,page.Count+removed.Count);
     }
 
     private static Reply RefreshRegion()=>Reply.Fail("Region selection changed or expired. Restart at offset 0 without pageToken.");

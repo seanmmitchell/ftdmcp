@@ -2,11 +2,15 @@ using FtdMcp.Core;
 using FtdMcp.Host;
 using System.Text.Json;
 
-internal static class PlanChecks
+internal static partial class PlanChecks
 {
     private static void Must(bool value,string reason) { if (!value) throw new Exception(reason); }
-    private sealed class TestPort : ILivePort, ILiveGroupPort, IGroupUndoPort, IIdentityPort, IRecoveryPort, IRemovalPlanner, IAdaptivePort, IEngineeringReview
+    private sealed class TestPort : ILivePort, IIndependentEditPort, ILiveGroupPort, IGroupUndoPort, IIdentityPort, IRecoveryPort, IRemovalPlanner, IAdaptivePort, IEngineeringReview
     {
+        public bool Independent,Wide;
+        public int Interrupt=-1;
+        public double? Supply;
+        public bool CanBatch(EditOp op,EditStep check)=>Independent;
         public int Reviews;
         public void Review(string ship,EditOp[] operations,Reply reply)
         {
@@ -62,13 +66,15 @@ internal static class PlanChecks
                 Thread.Sleep(3);
                 return new(){Status="waiting_materials",Reversible=true,Cost=1};
             }
-            return new() { Reversible=true,Status=op.Cell[2]==Changed || op.ExpectedBlock!=null &&
+            return new() { AvailableMaterials=Supply,Cells=!Independent?[]:Wide?[op.Cell,[0,0,op.Cell[2]+1]]:[op.Cell],
+                Reversible=true,Status=op.Cell[2]==Changed || op.ExpectedBlock!=null &&
                 op.ExpectedBlock!=FreezeBlock(ship,op)?"invalid":"ready",Cost=1 };
         }
         public EditStep Submit(string ship,EditOp op,string key)
         {
             Sent++;
             Applied.Add(op.Cell[2]);
+            if (op.Cell[2]==Interrupt) return new() { Status="unknown" };
             return new() {Status="pending",Reversible=true};
         }
         public EditStep Verify(string ship,EditOp op,string key)=>new() {
@@ -261,7 +267,7 @@ internal static class PlanChecks
         ops[0].Priority=9;
         Reply Send()=>JsonSerializer.Deserialize<Reply>(tools.PreviewEdit("ship",ops,"linked"))!;
         var p=Send();
-        Must(p.Ok && p.Receipt?.Total==360 && p.NextOffset!=null,p.Message);
+        Must(p.Ok && p.Receipt?.Total==360 && p.Display is {DetailUsed:"summary",Returned:0} && p.NextOffset==null,p.Message);
         Must(Send().PreviewId==p.PreviewId && port.Sent==0,"idempotent upload");
         ops[359].Block="Metal";
         Must(!Send().Ok,"accepted a changed final part after a matching first part");
@@ -316,7 +322,7 @@ internal static class PlanChecks
         var tools=new BuilderTools(new Bridge(engine));
         Reply Part(int part)=>JsonSerializer.Deserialize<Reply>(
             tools.PreviewEdit("ship",[Op(part)],"transfer",part:part,parts:3))!;
-        Reply Poll()=>JsonSerializer.Deserialize<Reply>(tools.VerifyEdit("transfer"))!;
+        Reply Poll()=>JsonSerializer.Deserialize<Reply>(tools.VerifyEdit("transfer").GetAwaiter().GetResult())!;
         var original=R("preview_edit","transfer");
         original.Operations=[Op(9)];
         var old=engine.Execute(original);
@@ -355,7 +361,10 @@ internal static class PlanChecks
             engine.Tick(100);
             Must(port.Sent==1,"expected one submitted placement");
             var cancel=R("cancel_edit","cancel");cancel.Revoke=revoke;
-            Must(engine.Execute(cancel).Ok,"cancel failed");
+            cancel.Detail="summary";
+            var stopped=engine.Execute(cancel);
+            Must(stopped.Ok && (revoke || stopped.Display is { Total:4, ExceptionTotal:3, Returned:3 } &&
+                stopped.Receipt?.Counts?["pending"]==1),"cancel failed or hid submitted work");
             var poll=R("verify_edit","cancel");
             var now=engine.Execute(poll).Receipt!;
             Must(now.Counts is {} counts && counts.GetValueOrDefault("cancelled")==3 && counts["pending"]==1,
@@ -496,11 +505,15 @@ internal static class PlanChecks
         Must(port.GroupPumpLimit==1,"plan limit did not reach grouped dispatch");
         undo.OriginalId="large";
         undo.PreviewOnly=true;
+        undo.Detail="auto";
+        var overview=engine.Execute(undo);
+        Must(overview.Display is { DetailUsed:"summary", ReadTool:"undo_edit", Total:360 } &&
+            overview.Display.Eligible+overview.Display.Blocked==360 && port.Reversed.Count==0,"undo totals");
         var reviewed=new HashSet<string>();
         do
         {
             var slice=JsonSerializer.Deserialize<Reply>(new BuilderTools(new Bridge(engine))
-                .UndoEdit("ship","large","reverse",previewOnly:true,offset:undo.Offset))!;
+                .UndoEdit("ship","large","reverse",previewOnly:true,offset:undo.Offset,detail:"full"))!;
             Must(slice.Ok && slice.Receipt!.Offset==reviewed.Count && slice.Receipt.Steps.All(s=>reviewed.Add(s.Key)),
                 "large undo preview repeated the first page");
             if (slice.NextOffset==null) break;

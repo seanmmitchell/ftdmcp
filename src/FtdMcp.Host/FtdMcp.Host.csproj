@@ -8,6 +8,7 @@
     <InternalsVisibleTo Include="FtdMcp.Tests" />
     <ProjectReference Include="../FtdMcp.Core/FtdMcp.Core.csproj" />
     <EmbeddedResource Include="../../fleet/designs.json" LogicalName="fleet.json" />
+    <EmbeddedResource Include="../../.agents/skills/ftd-builder/SKILL.md" LogicalName="ftd-builder.md" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
     <PackageReference Include="ModelContextProtocol" Version="2.5.0" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.13" />

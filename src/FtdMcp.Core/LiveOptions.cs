@@ -6,8 +6,8 @@ namespace FtdMcp.Core;
 // Each process reads the same optional file once. The simulation reports its effective options.
 public sealed class LiveOptions
 {
-    public const string Version="0.7.0";
-    public const string BuildId="0.7.0-rc4";
+    public const string Version="0.8.0";
+    public const string BuildId="0.8.0-rc1";
     public static readonly LiveOptions Current=Load(Path.Combine(Path.GetDirectoryName(Wire.Endpoint)!,"ftdmcp.json"));
     public int FrameBudgetMs { get; set; }=2;
     public int VerificationTimeoutMs { get; set; }=15000;
@@ -16,15 +16,16 @@ public sealed class LiveOptions
     public int HistoryLimit { get; set; }=96;
     public int MaxGroup { get; set; }=32;
     public int PlanMemoryMiB { get; set; }=96;
+    public int ResponseKiB { get; set; }=32;
     public bool AdaptiveBudget { get; set; }=true;
     public bool CompactProgress { get; set; }
     public string? Warning { get; set; }
 
     public sealed class Input
     {
-        public int? FrameBudgetMs, VerificationTimeoutMs, PreviewIdleMinutes, PageSize, HistoryLimit, MaxGroup, PlanMemoryMiB;
+        public int? FrameBudgetMs, VerificationTimeoutMs, PreviewIdleMinutes, PageSize, HistoryLimit, MaxGroup, PlanMemoryMiB, ResponseKiB;
         public bool? AdaptiveBudget, CompactProgress;
-        public Input() { FrameBudgetMs=VerificationTimeoutMs=PreviewIdleMinutes=PageSize=HistoryLimit=MaxGroup=PlanMemoryMiB=null; AdaptiveBudget=CompactProgress=null; }
+        public Input() { FrameBudgetMs=VerificationTimeoutMs=PreviewIdleMinutes=PageSize=HistoryLimit=MaxGroup=PlanMemoryMiB=ResponseKiB=null; AdaptiveBudget=CompactProgress=null; }
     }
     public static LiveOptions Load(string path)
     {
@@ -49,10 +50,17 @@ public sealed class LiveOptions
                 HistoryLimit=Value(i.HistoryLimit,96,4,1024,nameof(HistoryLimit)),
                 MaxGroup=Value(i.MaxGroup,32,1,128,nameof(MaxGroup)),
                 PlanMemoryMiB=Value(i.PlanMemoryMiB,96,8,512,nameof(PlanMemoryMiB)),
+                ResponseKiB=Value(i.ResponseKiB,32,8,512,nameof(ResponseKiB)),
                 AdaptiveBudget=i.AdaptiveBudget??true, CompactProgress=i.CompactProgress??false };
         }
         catch (Exception e) { return new LiveOptions { Warning="Defaults active. "+e.Message }; }
     }
+}
+
+// Opt in only when separate native commands can safely share a verification frame.
+public interface IIndependentEditPort
+{
+    bool CanBatch(EditOp op,EditStep check);
 }
 
 public interface ILiveGroupPort

@@ -114,7 +114,7 @@ internal static class EngineeringChecks
                     Block="Metal block", Cell=[0,0,i], Status="verified", Reversible=false, Cost=0 }).ToArray() } };
         var tools=new BuilderTools(new TestBridge(response));
         var full=JsonSerializer.SerializeToUtf8Bytes(response);
-        string compact=tools.VerifyEdit("sample");
+        string compact=tools.VerifyEdit("sample").GetAwaiter().GetResult();
         int size=System.Text.Encoding.UTF8.GetByteCount(compact);
         Console.WriteLine($"80-step receipt bytes, default {full.Length} and compact {size}.");
         if (size>=full.Length || !compact.Contains("\"Reversible\":false") || !compact.Contains("\"Cost\":0") ||
