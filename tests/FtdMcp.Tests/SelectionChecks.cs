@@ -68,8 +68,16 @@ internal static class SelectionChecks
         }
         EditOp[] Plan(RemovalSelection input)
         {
-            var steps=type.GetMethod("PlanSelection",flags)!.Invoke(inspector,[ship,"ship",null,Native(input,input.GetType().Name)])!;
-            return JsonSerializer.Deserialize<EditOp[]>(JsonSerializer.Serialize(steps))!;
+            try
+            {
+                var selector=Native(input,input.GetType().Name);
+                var steps=type.GetMethod("PlanSelection",flags)!.Invoke(inspector,[ship,"ship",null,selector])!;
+                return JsonSerializer.Deserialize<EditOp[]>(JsonSerializer.Serialize(steps))!;
+            }
+            catch (TargetInvocationException e) when (e.InnerException is ArgumentException invalid)
+            {
+                throw new ArgumentException(invalid.Message,invalid);
+            }
         }
         var engine=new LiveEdits(new FixturePort(Plan),new ReceiptStore(null));
         bool Rejected(Request r)
@@ -110,7 +118,7 @@ internal static class SelectionChecks
             page.Offset=reply.NextOffset.Value;
             page.PageToken=json.RootElement.GetProperty("PageToken").GetString();
         }
-        var baseline=Preview(new() { Cells=cells.ToArray(),WithBlock="Beam" },"baseline");
+        var baseline=Preview(new() { Cells=cells.ToArray(),WithBlock="Alloy Beam" },"baseline");
         var original=engine.Execute(baseline);
         Require(calls==20 && original.Receipt?.Total==462,"baseline "+original.Message);
         Count(baseline,new {baseline.ShipId,baseline.Replace},original);
@@ -130,7 +138,7 @@ internal static class SelectionChecks
         var inspect=Inspect(b);
         var summary=Read(inspect);
         Count(inspect,new {inspect.ShipId,inspect.SelectionId,inspect.Detail},summary);
-        var preview=Preview(new() {SelectionId=b,WithBlock="Beam"},"selected");
+        var preview=Preview(new() {SelectionId=b,WithBlock="Alloy Beam"},"selected");
         var frozen=engine.Execute(preview);
         Require(frozen.Receipt?.Total==462 && frozen.Display?.DetailUsed=="summary","compact preview "+frozen.Message);
         Count(preview,new {preview.ShipId,preview.Replace},frozen);
@@ -171,11 +179,21 @@ internal static class SelectionChecks
             "geometry overlay stale or clipped");
         Require(!engine.Execute(Preview(preview.Replace!,"changed")).Ok,"replaced target accepted");
         Require(Read(Refine(b,new() {ValidOnly=true})).Selection?.Count==461,"valid subset");
+        var updated=Read(Region("summary")).Selection!;
+        Require(Rejected(Combine(a,updated.SelectionId,"union")),"conflicting member versions");
+        var originalBlock=fixture.GetMethod("At")!.Invoke(null,[ship,4,0])!;
+        originalBlock.GetType().GetField("color")!.SetValue(originalBlock,1);
+        Require(Read(Inspect(b)).Selection is { Stale:1, Changed:1, Count:462 },"state change vs stale identity");
         Request Release(string id)=>new() {Action="release_selection",SelectionId=id};
         Require(Read(Release(a)).Ok && Rejected(Inspect(a)) && Read(Inspect(b)).Ok,"release");
         Require(Read(Release(b)).Ok && engine.Execute(preview).PreviewId==frozen.PreviewId,"frozen retry re-selected");
         string Fresh()=>Read(Region("summary")).Selection!.SelectionId;
         var old=Fresh();
+        var cache=(System.Collections.IList)type.GetField("selections",flags)!.GetValue(inspector)!;
+        var expiring=cache[cache.Count-1]!;
+        expiring.GetType().GetField("Expires")!.SetValue(expiring,0L);
+        Require(Rejected(Inspect(old)),"expired selection");
+        old=Fresh();
         for (int i=0;i<24;i++) Fresh();
         Require(Rejected(Inspect(old)),"bounded selection cache");
         old=Fresh();
@@ -190,9 +208,9 @@ internal static class SelectionChecks
         var damage=Read(new Request {Action="inspect_damage",Detail="summary",Grid="main",
             SnapshotId=design.RootElement.GetProperty("SnapshotId").GetString()});
         Require(damage.Selection is { Count:3,Kind:"mixed" } && damage.Selection.ByKind["destroyed"]==1 &&
-            damage.Selection.ByKind["missing"]==1 && damage.Selection.ByKind["blockRoot"]==1,"typed damage");
+            damage.Selection.ByKind["missing"]==1 && damage.Selection.ByKind["blockRoot"]==1,"typed damage "+JsonSerializer.Serialize(damage.Selection));
         Require(Read(Refine(damage.Selection!.SelectionId,new(){Kind="blockRoot"})).Selection?.Count==1,"damage kind");
-        Require(!engine.Execute(Preview(new(){SelectionId=damage.Selection.SelectionId,WithBlock="Beam"},"loss")).Ok,
+        Require(!engine.Execute(Preview(new(){SelectionId=damage.Selection.SelectionId,WithBlock="Alloy Beam"},"loss")).Ok,
             "missing targets allowed");
     }
 }

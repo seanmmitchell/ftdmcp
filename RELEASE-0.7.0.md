@@ -2,7 +2,7 @@
 
 **Windows x64 • FtD 4.4.5 • protocol 7 • 50 MCP tools**
 
-The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC5 replaces the previous mod. Keep the old companion for rollback. The 15 starter designs are unchanged.
+The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC5 replaces the previous mod. Keep the old companion for rollback. The catalog includes 15 surface designs and three submarines.
 
 ## Changes in RC5
 
@@ -77,7 +77,7 @@ For timings, use **Measure-BulkEdit.ps1** in PowerShell 7.3 or later. Its defaul
 ./Measure-BulkEdit.ps1 -Executable ./ftdmcp.exe -ShipId '<id>' -ExpectedName 'Trial'
 ```
 
-Use matched fresh copies, game speed, scene and load. Compare 16, 80, 150 and 256 roots against the old build. Try 360 roots on RC4. Record verified roots per second, p95 frame interval, cancelled and unknown roots, material change, untouched neighbours and journal writes. The target is double the verified throughput with no more than a 10% increase in p95 frame interval. This target has not been measured in Designer.
+Use matched fresh copies, game speed, scene and load. Compare 16, 80, 150 and 256 roots against the old build. Try 360 roots on RC5. Record verified roots per second, p95 frame interval, cancelled and unknown roots, material change, untouched neighbours and journal writes. The target is double the verified throughput with no more than a 10% increase in p95 frame interval. This target has not been measured in Designer.
 
 ## Optional settings
 

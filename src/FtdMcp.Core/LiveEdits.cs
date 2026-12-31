@@ -574,7 +574,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         }
         if (b.Receipt.Status=="preparing")
         {
-            result.Message="Preflight is continuing across frames. Call verify_edit and review the preview before applying.";
+            result.Message+=". Preflight is incomplete. Call verify_edit and review the preview before applying.";
             return result;
         }
         result.Message=result.Message.TrimEnd('.');
@@ -584,6 +584,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
             result.Message+=$". {b.Ops.Length} distinct blocks in outside-in order. Apply this preview once. Each step rechecks the original block and live supports. Changed or unsafe blocks will be skipped.";
         double? available=b.Receipt.Steps.Min(s=>s.AvailableMaterials);
         result.Message+=". Estimated material cost "+b.Estimate.ToString("0.##")+".";
+        if (b.Estimate>b.Budget) result.Message+=" Estimated cost exceeds the spending limit. Review the plan and budget before applying.";
         if (available.HasValue && b.Estimate>=available.Value)
             result.Message+=" Shared supplies could be exhausted. Estimated shortfall at the lowest observed balance: "+
                 (b.Estimate-available.Value).ToString("0.##")+".";
@@ -602,7 +603,7 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal)
         result.ActiveBrief=Detach(b.PreviewReview.ActiveBrief);
         if (!summary && offset==0 && b.PreviewReview.DataJson is string data)
         {
-            if (result.Display?.DetailUsed is "summary" or "exceptions" && data.Length>2048)
+            if ((result.Display?.DetailUsed is "summary" or "exceptions") && data.Length>2048)
                 result.Message+=" Inspect the weapon forecast with verify_edit detail=full before applying.";
             else result.DataJson=data;
         }

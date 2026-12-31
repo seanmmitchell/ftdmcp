@@ -17,7 +17,6 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
 
     EditOp[] IRemovalPlanner.SelectRemovals(string ship,RemovalSelection selection)
     {
-        vessels.BindSelections(authority.Actor);
         return vessels.PlanSelection(Resolve(ship),ship,directory.ActiveBrief(ship),selection);
     }
 
@@ -40,7 +39,15 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
         return directory.Resolve(ship);
     }
 
-    string ILivePort.Actor => yard.Active ? authority.Actor : "";
+    string ILivePort.Actor
+    {
+        get
+        {
+            var actor=yard.Active ? authority.Actor : "";
+            vessels.BindSelections(actor);
+            return actor;
+        }
+    }
     string ILivePort.Name(string id) => Resolve(id).GetBlueprintName();
     string? ILivePort.Denied(string id) => Authority.DeniedForShip(Resolve(id));
     Reply ILivePort.Read(Request request)
@@ -50,7 +57,6 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner
         var ship=Resolve(request.ShipId!);
         if (request.Action=="save_blueprint") return directory.Save(ship,request.Name!,request);
         if (request.Action=="design_brief") return directory.Brief(ship,request);
-        vessels.BindSelections(authority.Actor);
         request.Brief=directory.ActiveBrief(request.ShipId!);
         if (request.Action=="commission_ship" && request.Query==null && directory.DrivePolicies.TryGetValue(request.ShipId!,out var policy))
             request.Query=policy.Plan.Profile;

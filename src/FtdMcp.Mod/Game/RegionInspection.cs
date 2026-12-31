@@ -121,7 +121,8 @@ internal sealed partial class VesselInspector
                     yield return member;
                 }
             }
-            return Freeze(grid.IsMain?(MainConstruct)grid:grid.Main,r,GridId(grid),Capture(),index.Basis.Token);
+            return Freeze(grid.IsMain?(MainConstruct)grid:grid.Main,r,GridId(grid),Capture(),index.Basis.Token,
+                new { Min=lo,Max=hi,Query=r.Query,index.Delta,index.Occupied,Matching=index.Basis.Blocks.Count });
         }
         if (index.Anchors.Count-r.Offset>size)
         {

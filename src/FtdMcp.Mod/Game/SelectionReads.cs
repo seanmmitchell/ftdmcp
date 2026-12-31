@@ -1,4 +1,5 @@
 using System.Text;
+using BrilliantSkies.Core.Types;
 using FtdMcp.Core;
 
 namespace FtdMcp.Mod;
@@ -86,7 +87,7 @@ internal sealed partial class VesselInspector
             int next=r.Offset+rows.Count;
             var reply=Data("Frozen selection. Use inspect_selection with detail=full or exceptions. "+
                 (exceptions.Count==0?"Preview to check support and permissions.":"Inspect exceptions before editing. Use validOnly to explicitly omit them."),
-                new { Offset=r.Offset,Members=rows },!compact && next<total?next:null);
+                new { set.Scope,Offset=r.Offset,Members=rows },!compact && next<total?next:null);
             view.DetailUsed=mode;
             view.Returned=rows.Count;
             reply.Selection=info;
@@ -112,6 +113,7 @@ internal sealed partial class VesselInspector
         if (r.Plan=="filter" && r.Filter!=null && r.OtherSelectionId==null)
         {
             var f=r.Filter;
+            if (f.Material!=null && !KnownMaterial(f.Material)) return Reply.Fail("Use a native armor material or unknown.");
             if (f.Kind is not (null or "blockRoot" or "destroyed" or "missing"))
                 return Reply.Fail("Choose kind blockRoot, destroyed or missing.");
             if (f.Rotation is <0 or >23 || f.MinimumHealthPercent is <0 or >100 || f.Exclude?.Length>64 ||
@@ -141,7 +143,7 @@ internal sealed partial class VesselInspector
                 var cells=m.Cells.DefaultIfEmpty(m.Anchor);
                 if (boxes.Any(box=>cells.Any(c=>Inside(c,box.Min,box.Max)))) return false;
                 if (f.Bounds==null) return true;
-                bool InBounds(BrilliantSkies.Core.Types.Vector3i c)=>Inside(c,f.Bounds.Min,f.Bounds.Max);
+                bool InBounds(Vector3i c)=>Inside(c,f.Bounds.Min,f.Bounds.Max);
                 return f.FullyContained?cells.All(InBounds):cells.Any(InBounds);
             }
             return Freeze(ship,r,f.Grid??set.Grid,set.Members.Where(Keep),set.Revision);

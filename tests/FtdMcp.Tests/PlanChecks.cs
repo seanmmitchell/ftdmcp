@@ -275,7 +275,10 @@ internal static class PlanChecks
             engine.Tick(100);
             Must(port.Sent==1,"expected one submitted placement");
             var cancel=R("cancel_edit","cancel");cancel.Revoke=revoke;
-            Must(engine.Execute(cancel).Ok,"cancel failed");
+            cancel.Detail="summary";
+            var stopped=engine.Execute(cancel);
+            Must(stopped.Ok && (revoke || stopped.Display is { Total:4, ExceptionTotal:3, Returned:3 } &&
+                stopped.Receipt?.Counts?["pending"]==1),"cancel failed or hid submitted work");
             var poll=R("verify_edit","cancel");
             var now=engine.Execute(poll).Receipt!;
             Must(now.Counts is {} counts && counts.GetValueOrDefault("cancelled")==3 && counts["pending"]==1,
@@ -416,6 +419,10 @@ internal static class PlanChecks
         Must(port.GroupPumpLimit==1,"plan limit did not reach grouped dispatch");
         undo.OriginalId="large";
         undo.PreviewOnly=true;
+        undo.Detail="auto";
+        var overview=engine.Execute(undo);
+        Must(overview.Display is { DetailUsed:"summary", ReadTool:"undo_edit", Total:360 } &&
+            overview.Display.Eligible+overview.Display.Blocked==360 && port.Reversed.Count==0,"undo totals");
         var reviewed=new HashSet<string>();
         do
         {

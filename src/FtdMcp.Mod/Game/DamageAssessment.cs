@@ -173,7 +173,10 @@ internal sealed partial class VesselInspector
             if (r.Offset!=0) return Reply.Fail("Start at offset 0 to create a selection.");
             return Freeze(ship,r,focus==null?"all":GridId(focus),matches.Select(m=>m.block!=null?
                 CaptureMember((AllConstruct)m.block.GetConstructableOrSubConstructable(),m.block,r.Brief):
-                Missing(baseline!.Grid,m.anchor,m.reason!,m.missing)),r.SnapshotId);
+                Missing(baseline!.Grid,m.anchor,m.reason!,m.missing)),r.SnapshotId,
+                new { r.Query,Damaged=damaged,Destroyed=destroyed,Scheduled=scheduled,Repairable=repairable,
+                    DamageBySystem=systems,MaterialEquivalent=Round(estimate),ConfirmedEdits=edited,
+                    MissingUnknown=missing,Changed=replaced,Links=Gaps(ship) });
         }
         return InlinePage(result,r,shown,page.Count);
     }

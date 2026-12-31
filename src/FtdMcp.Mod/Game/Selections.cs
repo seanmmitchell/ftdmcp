@@ -30,6 +30,7 @@ internal sealed partial class VesselInspector
     {
         public string Id="sel_"+Guid.NewGuid().ToString("N"),ShipId="",Grid="",Source="";
         public string? Revision;
+        public object? Scope;
         public WeakReference<MainConstruct> Ship=null!;
         public long Expires=DateTimeOffset.UtcNow.AddMinutes(5).ToUnixTimeMilliseconds();
         public Member[] Members=Array.Empty<Member>();
@@ -60,6 +61,9 @@ internal sealed partial class VesselInspector
         var set=selections.Find(s=>s.Id==id && s.ShipId==shipId && s.Ship.TryGetTarget(out var owner) && ReferenceEquals(owner,ship));
         return set??throw new ArgumentException("Selection unavailable for this ship and builder. Search again after expiry, release or reload.");
     }
+
+    private static bool KnownMaterial(string value) => value.Equals("unknown",StringComparison.OrdinalIgnoreCase) ||
+        Enumerable.Range(0,(int)BlockMaterial.NumberOfEntries).Any(i=>value.Equals(((BlockMaterial)i).ToString(),StringComparison.OrdinalIgnoreCase));
 
     private static bool Inside(Vector3i c,int[] min,int[] max) =>
         c.x>=min[0] && c.x<=max[0] && c.y>=min[1] && c.y<=max[1] && c.z>=min[2] && c.z<=max[2];
@@ -111,9 +115,9 @@ internal sealed partial class VesselInspector
     private static ArgumentException TooLarge() =>
         new("Selection exceeds 8192 roots or 65536 cells. Narrow the query or page detail=full. No partial ID was created.");
 
-    private Reply Freeze(MainConstruct ship,Request r,string grid,IEnumerable<Member> members,string? revision=null)
+    private Reply Freeze(MainConstruct ship,Request r,string grid,IEnumerable<Member> members,string? revision=null,object? scope=null)
     {
-        var set=new Frozen { Ship=new(ship),ShipId=r.ShipId!,Grid=grid,Source=r.Action,Revision=revision };
+        var set=new Frozen { Ship=new(ship),ShipId=r.ShipId!,Grid=grid,Source=r.Action,Revision=revision,Scope=scope };
         var rows=new List<Member>();
         foreach (var row in members)
         {

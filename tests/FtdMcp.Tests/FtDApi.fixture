@@ -544,7 +544,8 @@ public enum BlockMaterial { Metal, Alloy, Wood, HeavyArmour, Stone, Glass, Lead,
 public class ArmorRefitVariants
 {
     public static ArmorRefitVariants FromLoadedItems() => new ArmorRefitVariants();
-    public int MaterialOf(ItemDefinition item) => item.ComponentId.Name=="Metal Beam" ? 0 : -1;
+    public int MaterialOf(ItemDefinition item) => item.ComponentId.Name=="Metal Beam" ? 0 :
+        item.ComponentId.Name=="Alloy Beam" ? 1 : -1;
 }
 public class ArmorRefitRequest
 {
@@ -950,6 +951,10 @@ public static class RemovalFixture
         item.ComponentId.Name="Metal Beam";
         item.SizeInfo.ArrayPositionsUsed=4;
         item.Weight=8;
+        var alloy=BrilliantSkies.Modding.Configured.i.Get<BrilliantSkies.Modding.Containers.ModificationComponentContainerItem>().Components[1];
+        alloy.ComponentId.Name="Alloy Beam";
+        alloy.SizeInfo.ArrayPositionsUsed=4;
+        alloy.ExtraSettings.StructuralComponent=true;
         item.Cost=new ResourcePacket { Material=24 };
         ship.PowerUsageCreationAndFuelRestricted=ship.iBlockTypeStorage=ship;
         ship.PropulsionStore=new Store<PropulsionModule>();
@@ -990,6 +995,8 @@ public static class RemovalFixture
         var next=new Block { ParentConstruct=ship, LocalPosition=b.LocalPosition, item=b.item,LocalPositions=b.LocalPositions,
             LocalPositionsCount=b.LocalPositionsCount, IsAlive=true,CurrentHealth=10,MaximumHealth=10,IdSet=b.IdSet };
         foreach (var p in b.LocalPositions) ship.AllBasics.Cells[p]=next;
+        var blocks=ship.AllBasics.AliveAndDead.Blocks;
+        blocks[blocks.IndexOf(b)]=next;
     }
 
     public static MainConstruct LiveBridge()
