@@ -502,7 +502,7 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         Require(!init.TryGetProperty("instructions", out _), "Stdio should start without a prescribed workflow.");
         child.StandardInput.WriteLine("""{"jsonrpc":"2.0","method":"notifications/initialized"}""");
         var tools=Rpc("tools/list",new {}).GetProperty("tools").EnumerateArray().ToArray();
-        Require(tools.Length>=51 && tools.Any(x=>x.GetProperty("name").GetString()=="edit_status"));
+        Require(tools.Length>=52 && tools.Any(x=>x.GetProperty("name").GetString()=="edit_status"));
         Require(tools.Single(t=>t.GetProperty("name").GetString()=="startup_check")
             .GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
         var startup=Rpc("tools/call",new {name="startup_check",arguments=new {}});
@@ -700,12 +700,22 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         int headerEnd = Array.IndexOf(skill, "---", 1);
         Require(skill[0] == "---" && headerEnd > 1, "Builder skill metadata missing.");
         builderGuide = string.Join("\n", skill.Skip(headerEnd + 1)).Trim();
+        var claude = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "claude", "SKILL.md"));
+        Require(claude.Take(headerEnd + 1).SequenceEqual(skill.Take(headerEnd + 1)), "Claude Code skill metadata differs from the shared skill.");
+        var unknown = System.Text.RegularExpressions.Regex.Matches(builderGuide, "`([a-z]+(?:_[a-z]+)+)`")
+            .Select(m => m.Groups[1].Value).Except(stdioTools).ToArray();
+        Require(unknown.Length == 0, $"Builder guide names unknown tools: {string.Join(", ", unknown)}");
         var resources = Rpc("resources/list", new {}).GetProperty("resources").EnumerateArray();
         var guide = resources.Single(r => r.GetProperty("uri").GetString() == guideUri);
         Require(guide.GetProperty("mimeType").GetString() == "text/markdown");
         var page = Rpc("resources/read", new { uri = guideUri }).GetProperty("contents")[0];
         Require(builderGuide.Length > 0 && page.GetProperty("text").GetString() == builderGuide,
             "Stdio should serve the builder guide on demand.");
+        Require(tools.Single(t => t.GetProperty("name").GetString() == "builder_guide")
+            .GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
+        var guideCall = Rpc("tools/call", new { name = "builder_guide", arguments = new {} });
+        Require(guideCall.GetProperty("content")[0].GetProperty("text").GetString() == builderGuide,
+            "The builder_guide tool and resource differ over stdio.");
         child.StandardInput.Close();
         Require(child.WaitForExit(5000) && child.ExitCode == 0);
     }
@@ -798,6 +808,9 @@ async Task VerifyHttp(bool live, bool fixture=false)
         var guide = await client.ReadResourceAsync(guideUri, cancellationToken: ct);
         Require(guide.Contents.Single() is TextResourceContents content && content.Text == builderGuide,
             "HTTP and stdio builder guides differ.");
+        var guideCall = await client.CallToolAsync("builder_guide", cancellationToken: ct);
+        Require(guideCall.Content.Single() is TextContentBlock guideText && guideText.Text == builderGuide,
+            "The builder_guide tool and resource differ over HTTP.");
     }
     finally
     {

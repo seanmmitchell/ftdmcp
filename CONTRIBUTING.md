@@ -15,9 +15,9 @@ Use `dev` as the base for feature branches and pull requests. Keep `main` for re
 
 ## Update the builder skill
 
-Edit [SKILL.md](.agents/skills/ftd-builder/SKILL.md) once. Keep the name and description in the YAML header and make the body usable without a checkout. The host serves the embedded guide on demand at `ftdmcp://guides/ftd-builder`. Keep discovery and tool execution independent of it. [AGENTS.md](AGENTS.md) points local agents to the same source. Keep client setup in the README.
+Edit [SKILL.md](.agents/skills/ftd-builder/SKILL.md) once. Keep the name and description in the YAML header and make the body usable without a checkout. The host serves the embedded guide on demand through the `builder_guide` tool and at `ftdmcp://guides/ftd-builder`. Keep discovery and tool execution independent of it. [AGENTS.md](AGENTS.md) and the [Claude Code entry](.claude/skills/ftd-builder/SKILL.md) point local agents to the same source. Keep that entry's YAML header identical. The offline suite checks this and that every tool named in the guide exists. Keep client setup in the README.
 
-Check recommendations against tool schemas, native block settings and the fleet catalog. Try “what tools are available?”, “build me a sub” and “summarize this partial edit”. Check that exploration stays open, the assistant respects approval boundaries and session notes distinguish submitted work from verified results. The offline suite exercises tools before reading the guide on both transports. The release rehearsal also checks the packaged guide and published host.
+Check recommendations against tool schemas, native block settings and the fleet catalog. Try “what tools are available?”, “build me a sub”, “is the armour weak?” during an edit and “summarize this partial edit”. Check that a question gets a short direct answer without a pitch for more work. Check that exploration stays open, the assistant respects approval boundaries and session notes distinguish submitted work from verified results. The offline suite exercises tools before reading the guide on both transports. The release rehearsal also checks the packaged guide and published host.
 
 ## Before submitting
 
