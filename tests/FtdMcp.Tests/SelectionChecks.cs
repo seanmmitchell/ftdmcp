@@ -51,6 +51,39 @@ internal static partial class SelectionChecks
         public EditStep Undo(string ship,EditOp op,string key)=>throw new Exception("unexpected undo");
     }
 
+    // A client that reconnects has only the ship and selection IDs. Use a new host for every
+    // call and let the mod bind the same builder again, as it does for each live request.
+    private static void Reconnected(Func<Request,Reply> read,string all,string reduced)
+    {
+        JsonElement Call(Func<BuilderTools,string> tool)
+        {
+            var reply=JsonSerializer.Deserialize<JsonElement>(tool(new BuilderTools(new MapClient(read))));
+            Require(reply.GetProperty("Ok").GetBoolean(),"lost after reconnect. "+reply.GetProperty("Message").GetString());
+            return reply;
+        }
+        string[] Members(string id,int count)
+        {
+            var cells=new List<string>();
+            for (int? offset=0;offset!=null;)
+            {
+                var page=Call(c=>c.InspectSelection("ship",id,offset:offset.Value,detail:"full"));
+                Require(page.GetProperty("Selection").GetProperty("SelectionId").GetString()==id &&
+                    page.GetProperty("Selection").GetProperty("Count").GetInt32()==count,"a different set after reconnect");
+                var rows=page.GetProperty("Data").GetProperty("Members").EnumerateArray().ToArray();
+                Require(rows.Length>0 && rows[0].GetProperty("Key").GetInt32()==cells.Count,"page order changed after reconnect");
+                cells.AddRange(rows.Select(m=>m.GetProperty("Cell").GetRawText()));
+                offset=page.TryGetProperty("NextOffset",out var next) && next.ValueKind==JsonValueKind.Number?next.GetInt32():null;
+            }
+            Require(cells.Count==count && cells.Distinct().Count()==count,"members lost or repeated after reconnect");
+            return cells.ToArray();
+        }
+        var original=Members(all,480);
+        var kept=Members(reduced,462);
+        Require(original.Intersect(kept).SequenceEqual(kept),"membership changed after reconnect");
+        var removed=Call(c=>c.RefineSelection("ship",all,"subtract",otherSelectionId:reduced));
+        Require(removed.GetProperty("Selection").GetProperty("Count").GetInt32()==18,"could not reuse both sets after reconnect");
+    }
+
     internal static void Run(Assembly native,Assembly mod)
     {
         var fixture=native.GetType("RemovalFixture",true)!;
@@ -80,6 +113,8 @@ internal static partial class SelectionChecks
             }
         }
         var engine=new LiveEdits(new FixturePort(Plan),new ReceiptStore(null));
+        void Bind(string actor)=>type.GetMethod("BindSelections",flags)!.Invoke(inspector,[actor]);
+        Bind("builder");
         bool Rejected(Request r)
         {
             try { return !Read(r).Ok; }
@@ -151,6 +186,7 @@ internal static partial class SelectionChecks
         var sample=Inspect(b,"full");
         sample.Sample=3;
         Require(Read(sample).Display?.Returned==3 && Read(sample).DataJson==Read(sample).DataJson,"deterministic sample");
+        Reconnected(r=> { Bind("builder"); return Read(r); },a,b);
         var single=Region("summary");
         single.Max=[3,0,0];
         Require(Read(single).Selection?.Count==1,"single");
@@ -202,7 +238,7 @@ internal static partial class SelectionChecks
         for (int i=0;i<24;i++) Fresh();
         Require(Rejected(Inspect(old)),"bounded selection cache");
         old=Fresh();
-        type.GetMethod("BindSelections",flags)!.Invoke(inspector,["new builder"]);
+        Bind("new builder");
         Require(Rejected(Inspect(old)),"wrong actor");
         old=Fresh();
         type.GetMethod("Reset")!.Invoke(inspector,null);

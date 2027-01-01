@@ -85,6 +85,7 @@ Check("Cancellation and revocation immediately distinguish unsent work from in-f
 Check("Material retries preserve priority without rescanning unfunded steps after every dispatch",PlanChecks.MaterialRescan);
 Check("A fresh readback can disagree with a recorded success without changing history",LiveChecks.ChangedReadback);
 Check("Default compact receipts, active readback, stable exception paging and replay protection",LiveChecks.DetailViews);
+Check("A result where every step failed keeps its totals and every row",LiveChecks.AllFailed);
 Check("Guest summaries retain full totals and mixed unknown outcomes warn against replay",ClientReliabilityChecks.GuestResults);
 Check("Recovery evidence after reconnect, cursors and effective settings",PlanChecks.Repair);
 Check("Bulk replacement selector freezes source identity, rotation and matching roots",PlanChecks.Selections);
@@ -746,6 +747,31 @@ if (args.Contains("--http") || args.Contains("--http-live"))
         () => VerifyHttp(live).GetAwaiter().GetResult());
     Check("Startup across offline and reconnected HTTP clients", () => VerifyHttp(false,true).GetAwaiter().GetResult());
 }
+// Some clients show only structuredContent. Read every row from there, as they would.
+async Task StructuredReplies(McpClient client, string target, CancellationToken ct)
+{
+    async Task<JsonElement> Call(string name, Dictionary<string,object?> arguments)
+    {
+        var result = await client.CallToolAsync(name, arguments, cancellationToken: ct);
+        using var text = JsonDocument.Parse(((TextContentBlock)result.Content[0]).Text);
+        var structured = result.StructuredContent!.Value.GetProperty("reply");
+        Require(JsonElement.DeepEquals(structured, text.RootElement), name + " structured reply differs from its text over HTTP");
+        Require(structured.GetProperty("Ok").GetBoolean(), name + " " + structured.GetProperty("Message").GetString());
+        return structured;
+    }
+    var blocks = await Call("search_blocks", new() { ["query"] = "alloy" });
+    Require(blocks.GetProperty("Data")[0].GetProperty("Id").GetString() == VesselPlans.Twin.ToString(), "HTTP lost block rows");
+    Require((await Call("list_blueprints", new())).TryGetProperty("Ships", out _), "HTTP lost the blueprint list");
+    var hull = await Call("preview_ship", new() { ["target"] = target, ["designId"] = "sleek-cruiser" });
+    await Call("apply_build", new() { ["target"] = target, ["previewId"] = hull.GetProperty("PreviewId").GetString() });
+    var ships = (await Call("list_ships", new())).GetProperty("Ships");
+    Require(ships.GetArrayLength() == 1, "HTTP lost ship rows");
+    var shipId = ships[0].GetProperty("ShipId").GetString();
+    var plan = (await Call("find_mounts", new() { ["shipId"] = shipId })).GetProperty("Suggested");
+    Require(plan.GetArrayLength() > 0, "HTTP lost the suggested plan");
+    var preview = await Call("preview_edit", new() { ["shipId"] = shipId, ["operations"] = plan });
+    Require(preview.GetProperty("Receipt").GetProperty("Steps").GetArrayLength() == plan.GetArrayLength(), "HTTP lost receipt steps");
+}
 async Task VerifyHttp(bool live, bool fixture=false)
 {
     var exe = fixture ? null : Environment.GetEnvironmentVariable("FTDMCP_TEST_EXE");
@@ -812,6 +838,8 @@ async Task VerifyHttp(bool live, bool fixture=false)
         var reply = JsonSerializer.Deserialize<Reply>(((TextContentBlock)result.Content[0]).Text)!;
         Require(reply.Ok && reply.Target != null, reply.Message);
         Console.WriteLine(reply.Message + " " + reply.Marker);
+        // Only the offline demo may spawn and edit ships.
+        if (!live) await StructuredReplies(client, reply.Target!, ct);
         var fleet = await client.CallToolAsync("list_schematics", cancellationToken: ct);
         using var json = JsonDocument.Parse(((TextContentBlock)fleet.Content[0]).Text);
         Require(json.RootElement.GetArrayLength() == Catalog.Designs.Count);
