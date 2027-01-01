@@ -1,5 +1,12 @@
 # Designer verification and design revisions
 
+## 0.8.0 RC2
+
+- [ ] Confirm `matched=true` in a fresh client with Designer open.
+- [ ] Time replacements spread along a large hull on a disposable copy. Compare dispatches and frame intervals with RC1. Cancel midway, then undo the changes.
+- [ ] Connect two chats with `mcp --shared`. Close the one that started first and confirm the other still works.
+- [ ] Leave a preview unreviewed until it expires and confirm a new preview works.
+
 ## 0.8.0 RC1
 
 - [ ] Check waitable verification, grouped placement and configuration, and occupancy maps after reconnecting to a disposable Designer ship.

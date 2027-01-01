@@ -1,16 +1,26 @@
-# From the Depths MCP 0.8.0 RC1 (draft)
+# From the Depths MCP 0.8.0 RC2 (draft)
 
 **Windows x64 • FtD 4.4.5 • protocol 7 • 52 MCP tools**
 
-The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC1 replaces the previous mod. Keep the old companion for rollback. Restart the companion and run [`startup_check`](CLIENT-RELIABILITY.md#check-startup) to verify the loaded builds and preset counts. The catalog includes 15 surface designs and three submarines.
+The portable ZIP includes a self-contained companion and a mod compiler. Extract it to a fresh writable folder. The installer builds the mod against your local game files. Source builds can also include a precompiled mod. Installing RC2 replaces the previous mod. Keep the old companion for rollback. Restart the companion and run [`startup_check`](CLIENT-RELIABILITY.md#check-startup) to verify the loaded builds and preset counts. The catalog includes 15 surface designs and three submarines.
+
+## Changes in 0.8.0 RC2
+
+RC2 keeps protocol 7 and adds one tool. RC1 and RC2 use the same protocol, so check that `matched=true` in `startup_check` after installing.
+
+- Replacements and removals spread along a large hull can share one connectivity wait. A refused group is offered again at half the size before falling back to serial edits. See [test bulk editing](#test-bulk-editing).
+- Large replies keep every object whole. The companion leaves out complete rows or lists and ends with `Truncation`, which explains how to continue. An omitted plan returns an ID for `preview_edit`. See [when a reply is too large](CLIENT-RELIABILITY.md#when-a-reply-is-too-large).
+- Call `builder_guide` from any client to read the building and session guidance. Claude Code can also load it as `/ftd-builder` in this folder. The guide now asks for short, direct answers.
+- Several chats can share one companion with `mcp --shared`. Plain `mcp` works as before. See [sharing one host](README.md#share-one-mcp-host-across-chats).
+- The companion releases idle memory. The extracted executable is larger because its assemblies are no longer compressed inside it. The ZIP is about the same size.
+- Unreviewed live edit previews expire after 30 minutes. Change `PreviewIdleMinutes` or set it to 0 to keep them. See [optional settings](#optional-settings).
+- The in-game banner summarizes an offered plan without an approval prompt. Approval rules are unchanged.
 
 ## Changes in 0.8.0 RC1
 
 - Use waitable `verify_edit` calls to reduce repeated status polling. See the [client guide](CLIENT-RELIABILITY.md).
 
 - Use [inspect_region maps](GEOMETRY.md#find-space-with-a-saved-map) to search for empty boxes and compare snapshots across reconnects. The original detailed and selection reads remain available.
-
-- Large replies keep every object whole. The companion leaves out complete rows or lists and ends with `Truncation`, which explains how to continue. An omitted plan returns an ID for `preview_edit`. See [when a reply is too large](CLIENT-RELIABILITY.md#when-a-reply-is-too-large).
 
 - Independent structural placements and reversible local settings such as names, weapon limits and PID gains can share one scheduler dispatch. Each still has a separate native command or setting change, verification and undo record. Overlapping footprints, dependencies, guest proposals, pumps, automatic drive setup and changes to shared systems use the serial path.
 - Compare identical 96-step plans on fresh disposable copies with `MaxGroup` set to 1 and then 8. Restart after each settings change. Use `Measure-BulkEdit.ps1` with the same operations file for both runs. Test supported structural placements and name changes separately. Compare `Timing.Dispatches`, `Timing.LargestDispatch`, `Timing.FrameP95Ms`, `VerifiedRootsPerSecond` and final cells and settings. Check cancellation, one changed target and selective undo before relying on grouped behavior.
@@ -50,7 +60,7 @@ The portable ZIP includes a self-contained companion and a mod compiler. Extract
 | Adaptive tuning | Reconciliation recognizes an exact restoration on the original drive. Cancelling an old completed job leaves current tuning alone. | Undo temporary tuning under the active grant, save a new personal blueprint, then revoke editing. |
 | Progress | Readback pages no longer overlap. Material scans resume on later ticks. Unchanged receipt rows are reused internally, and metadata-only changes survive reconnects. | Follow `NextOffset` until absent. Count distinct keys against `Receipt.Total`. |
 
-When reading completed live jobs, `verify_edit` returns **up to 16 steps per page**. Use counts for totals. Use `summary: true` to retrieve only exceptions. Check the exact build ID `0.8.0-rc1` on both ends because these candidates use protocol 7.
+When reading completed live jobs, `verify_edit` returns **up to 16 steps per page**. Use counts for totals. Use `summary: true` to retrieve only exceptions. Check the exact build ID `0.8.0-rc2` on both ends because these candidates use protocol 7.
 
 ## Start a test session
 
@@ -86,7 +96,7 @@ For timings, use **Measure-BulkEdit.ps1** in PowerShell 7.3 or later. Its defaul
 ./Measure-BulkEdit.ps1 -Executable ./ftdmcp.exe -ShipId '<id>' -ExpectedName 'Trial'
 ```
 
-Use matched fresh copies, game speed, scene and load. Compare 16, 80, 150 and 256 roots against the old build. Try 360 roots on RC1. Record verified roots per second, p95 frame interval, cancelled and unknown roots, material change, untouched neighbours and journal writes. The target is double the verified throughput with no more than a 10% increase in p95 frame interval. This target has not been measured in Designer.
+Use matched fresh copies, game speed, scene and load. Compare 16, 80, 150 and 256 roots against the old build. Try 360 roots on RC2. Record verified roots per second, p95 frame interval, cancelled and unknown roots, material change, untouched neighbours and journal writes. The target is double the verified throughput with no more than a 10% increase in p95 frame interval. This target has not been measured in Designer.
 
 ## Optional settings
 
@@ -94,7 +104,7 @@ Copy [ftdmcp.example.json](ftdmcp.example.json) to `%LOCALAPPDATA%\FtdMcp\ftdmcp
 
 ## Evidence and open checks
 
-The extracted Windows package passed 57 local checks with English speech emulation, stdio, loopback HTTP, simulated plans, the installation fixture and portable compilation. The game-linked build compiled against the installed libraries. A separate offline MCP trial placed a block, reversed it and fitted two mounts while preserving the second ship’s block count. Hosted results depend on the operating system and speech recognizer availability.
+The RC2 Windows build passed 77 local checks with English speech emulation, stdio, loopback HTTP, simulated plans, the installation fixture and portable compilation. The game-linked build compiled against the installed libraries. A separate offline MCP trial placed a block, reversed it and fitted two mounts while preserving the second ship’s block count. Hosted results depend on the operating system and speech recognizer availability.
 
 In a 360-target simulation, the scheduler preserved one changed root and dispatched 359 other targets once each. The simulation recorded 26 grouped calls. A separate mixed-plan test counted 5 checks of unavailable materials during eight independent placements, down from 40 before the fix. Newly funded high-priority work ran first after the retry interval. These results measure scheduler behavior in the fixture. Live frame times remain unmeasured.
 
