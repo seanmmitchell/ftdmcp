@@ -30,7 +30,7 @@ Pass this example to `design_brief` after checking the deck layer and ladder coo
 
 - Read the current brief before using `set`, which replaces it in full. Use `clear` to detach it. To copy a brief, call `design_brief` on the destination with `mode="copy"` and `sourceShipId`. Check dimensions and passage coordinates on the copy.
 - Main-grid `fixedLength`, `fixedBeam`, `maxPumps` and `clearCells` constrain MCP edits. These checks use the live envelope including equipment. Other goals guide the agent through warnings and commissioning. Human edits in the game remain possible. Check walkability, hull shape and coverage yourself.
-- To keep a brief across sessions, use `save_blueprint` with an approved fresh name and `confirmSave=true`. Check the reply for a successful brief save. The companion data is local to the blueprint path, timestamp and length under `%LOCALAPPDATA%\FtdMcp\briefs`. After spawning the saved ship, use `list_blueprints` and call `design_brief` on the new live ID with `mode="load"` and the current `fileId`. Moving or editing a blueprint can invalidate that association. Presets remain unchanged.
+- To keep a brief across sessions, use `save_blueprint` with `confirmSave=true`. It saves over the current design unless you pass a fresh name. Check the reply for a successful brief save. The companion data is local to the blueprint path, timestamp and length under `%LOCALAPPDATA%\FtdMcp\briefs`. After spawning the saved ship, use `list_blueprints` and call `design_brief` on the new live ID with `mode="load"` and the current `fileId`. Moving or editing a blueprint can invalidate that association. Presets remain unchanged.
 
 ## Plan and inspect
 

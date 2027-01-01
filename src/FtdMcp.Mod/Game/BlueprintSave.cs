@@ -6,24 +6,33 @@ namespace FtdMcp.Mod;
 
 internal sealed partial class FleetDirectory
 {
-    public Reply Save(MainConstruct ship,string name,Request? request=null)
+    // A null name saves the current design: over its own file, or as its first save. A name makes a separate copy.
+    public Reply Save(MainConstruct ship,string? requested,Request? request=null)
     {
-        name=CombatRules.BlueprintName(name);
         if (!ship.CreatorDetails.IsMine || ship.Destroyed) return Reply.Fail("Only the local creator can save this live vehicle.");
         var folder=GameFolders.GetPlayerBlueprintFolderOnly();
-        var destination=folder.CreateFile(name);
-        string path=Path.GetFullPath(destination.TempGetFilePath());
         string root=Root;
+        // The player can keep designs in subfolders. Look everywhere, as FtD's save screen does.
+        var library=Library().Select(s=>files.First(f=>f.Value.id==s.FileId)).ToArray();
+        var (name,over)=SaveRules.Choose(requested,ship.GetBlueprintName(),ship.GetBlueprintVersion(),unsaved.Contains(ship),
+            library.Select(f=>new SavedDesign { Name=f.Value.file.Name,Version=f.Value.file.Version }).ToArray());
+        // The first save of a new ship names it. Any other named save is a separate copy.
+        bool adopt=requested==null || unsaved.Contains(ship);
+        var destination=over<0 ? folder.CreateFile(name) : library[over].Value.file;
+        string path=Path.GetFullPath(destination.TempGetFilePath());
         if (folder.IsReadOnly || destination.GetAlternativeSourceId()!=-1 ||
-            !string.Equals(path,Path.Combine(root,name+".blueprint"),StringComparison.OrdinalIgnoreCase) ||
+            over<0 && !string.Equals(path,Path.Combine(root,name+".blueprint"),StringComparison.OrdinalIgnoreCase) ||
             !Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint)!=0)
             return Reply.Fail("Player vehicle folder unavailable or redirected.");
-        if (File.Exists(path)) return Reply.Fail("That blueprint already exists. Choose a fresh version name.");
-        var bp=BlueprintConverter.Convert(ship,false);
+        if (over<0 && File.Exists(path)) return Reply.Fail("That blueprint already exists. Supply a fresh name.");
+        // FtD saves docked drones with the vehicle. Leaving them out would drop them from the saved design.
+        var bp=BlueprintConverter.Convert(ship,adopt);
         if (bp==null || bp.IsSubConstructable() || bp.BLP==null || bp.BLP.Length==0)
             return Reply.Fail("No complete vehicle blueprint available.");
         DrivePolicies.TryGetValue(request?.ShipId??"",out var policy);
         VehicleExport.Prepare(ship,bp,policy,request);
+        // Count the revision as FtD does: one version per save with changes.
+        if (adopt && ship.designChanged) bp.blueprintVersion=ship.GetBlueprintVersion()+1;
         int count=bp.CalculateTotalBlockCount();
         var model=BlueprintFileModelHelp.GenerateBlueprintFileModel(bp,name);
         var stage=folder.CreateFile("FtdMcp"+Guid.NewGuid().ToString("N"));
@@ -40,7 +49,9 @@ internal sealed partial class FleetDirectory
                 return Reply.Fail("Drive baseline or geometry readback mismatch. No blueprint published.");
             if (staged?.CalculateTotalBlockCount()!=count || model.SavedTotalBlockCount!=count)
                 return Reply.Fail("Native readback count mismatch. No blueprint published.");
-            File.Move(temporary,path); // two-argument Move fails if another writer got there first
+            if (over<0) File.Move(temporary,path); // two-argument Move fails if another writer got there first
+            // The native save keeps the file it replaces as .blueprint_backup.
+            else if (!destination.Save(bp)) return Reply.Fail("FtD could not save over "+name+". Check the library before retrying.");
         }
         finally
         {
@@ -49,7 +60,14 @@ internal sealed partial class FleetDirectory
         destination.FileSource.Refresh();
         var saved=destination.Load(true);
         if (saved?.CalculateTotalBlockCount()!=count || policy?.View.Compensating>0 && !VehicleExport.Same(bp,saved))
-            return Reply.Fail("File created but final verification failed. Inspect the library before retrying.");
+            return Reply.Fail("File written but final verification failed. Inspect the library before retrying."+
+                (over<0 ? "" : " FtD keeps the previous file beside it as .blueprint_backup."));
+        if (adopt)
+        {
+            if (name!=ship.GetBlueprintName()) ship.GetForce().ChangeNameAndFlowDown(name);
+            ship.NotifySaved(name);
+            unsaved.Remove(ship);
+        }
         if (policy!=null && request?.PromoteTuning==true)
         {
             foreach (var d in policy.Drives)
@@ -62,7 +80,8 @@ internal sealed partial class FleetDirectory
         }
         var id=Guid.NewGuid().ToString("N");
         files[path]=(destination,id,File.GetLastWriteTimeUtc(path));
-        return new Reply { Ok=true,Message="Saved and read back "+name+"."+ExportBrief(ship,path),Ships=new[]{
+        return new Reply { Ok=true,Message=(over<0 ? "Saved and read back "+name+"." :
+            $"Saved over {name}, now version {saved.blueprintVersion}, and read it back. FtD keeps the previous file as a backup.")+ExportBrief(ship,path),Ships=new[]{
             new ShipReading { Name=name,Blocks=count,FileId=id } } };
     }
 }

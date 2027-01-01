@@ -42,6 +42,7 @@ internal static class AdapterChecks
             var adapter=context.LoadFromStream(new MemoryStream(mod)).GetType("FtdMcp.Mod.NativeEditor",true)!;
             StartupChecks.PackedMod(adapter.Assembly);
             CheckFleet(native,adapter.Assembly);
+            CheckSave(native,adapter.Assembly);
             CheckRemoval(native,adapter.Assembly);
             CheckDesignEdits(native,adapter.Assembly);
             CheckNativeGroups(native,adapter);
@@ -384,6 +385,84 @@ internal static class AdapterChecks
         editor.GetMethod("Release",flags)!.Invoke(instance,[keys]);
         var released=editor.GetMethod("Verify")!.Invoke(instance,[ship,ops.GetValue(0),keys[0]])!;
         if (Read(released,"Status")!="unknown") throw new Exception("Expired group records retained.");
+    }
+
+    // Run the real save path against the fixture's file format in a temporary vehicle folder.
+    private static void CheckSave(Assembly native,Assembly mod)
+    {
+        var dir=Directory.CreateTempSubdirectory("FtdMcpSave").FullName;
+        try
+        {
+            native.GetType("BrilliantSkies.Core.Constants.Get",true)!.GetField("Dir")!.SetValue(null,dir);
+            var ship=native.GetType("ForceManager",true)!.GetMethod("NewShip")!.Invoke(null,null)!;
+            void Set(string field,object value) => ship.GetType().GetField(field)!.SetValue(ship,value);
+            var creator=ship.GetType().GetField("CreatorDetails")!;
+            var mine=Activator.CreateInstance(creator.FieldType)!;
+            mine.GetType().GetField("IsMine")!.SetValue(mine,true);
+            creator.SetValue(ship,mine);
+            var changed=ship.GetType().GetProperty("designChanged")!;
+            string Name()=>(string)ship.GetType().GetField("blueprintName")!.GetValue(ship)!;
+            var type=mod.GetType("FtdMcp.Mod.FleetDirectory",true)!;
+            var directory=Activator.CreateInstance(type)!;
+            type.GetMethod("IdFor",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(directory,[ship]);
+            var fresh=type.GetField("unsaved",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(directory)!;
+            bool Fresh()=>(bool)fresh.GetType().GetMethod("Contains")!.Invoke(fresh,[ship])!;
+            void MarkFresh()=>fresh.GetType().GetMethod("Add")!.Invoke(fresh,[ship]);
+            string? error=null;
+            bool Save(string? name=null)
+            {
+                error=null;
+                try
+                {
+                    var reply=type.GetMethod("Save")!.Invoke(directory,[ship,name,null])!;
+                    error=(string)reply.GetType().GetProperty("Message")!.GetValue(reply)!;
+                    return (bool)reply.GetType().GetProperty("Ok")!.GetValue(reply)!;
+                }
+                catch (TargetInvocationException e) when (e.InnerException is ArgumentException inner) { error=inner.Message; return false; }
+            }
+            void Need(bool ok,string what) { if (!ok) throw new Exception(what+" | "+error); }
+            string At(string file)=>Path.Combine(dir,file+".blueprint");
+            string Read(string file)=>File.ReadAllText(At(file));
+
+            // A saved design in a subfolder is saved over in place, with its version and backup.
+            Directory.CreateDirectory(Path.Combine(dir,"Cruisers"));
+            string nested=Path.Combine("Cruisers","Vanguard Mk. 1");
+            File.WriteAllText(At(nested),"4|90|True");
+            Set("blueprintName","Vanguard Mk. 1"); Set("Version",4); Set("TestBlocks",100);
+            changed.SetValue(ship,true);
+            Need(Save() && Read(nested)=="5|100|True" && File.ReadAllText(At(nested)+"_backup")=="4|90|True" &&
+                error!.Contains("version 5") && !File.Exists(At("Vanguard Mk. 1")),"save over current design");
+            Need(Save() && Read(nested)=="5|100|True","an unchanged save keeps its version");
+            Need(!Directory.EnumerateFiles(dir,"FtdMcp*",SearchOption.AllDirectories).Any(),"staging file left behind");
+
+            // A named save is a separate copy. It never overwrites or renames the ship.
+            Need(Save("Vanguard Trial") && Name()=="Vanguard Mk. 1" && File.Exists(At("Vanguard Trial")),"separate copy");
+            Need(!Save("Vanguard Trial") && error!.Contains("already exists"),"copy replaced a file");
+
+            // Someone saved a newer revision after this ship was loaded.
+            File.WriteAllText(At(nested),"9|500|True");
+            Need(!Save() && error!.Contains("newer") && Read(nested)=="9|500|True","replaced a newer design");
+            File.WriteAllText(At(nested),"5|100|True");
+            File.WriteAllText(At("Vanguard Mk. 1"),"1|7|True");
+            Need(!Save() && error!.Contains("Several") && Read("Vanguard Mk. 1")=="1|7|True","ambiguous design");
+            File.Delete(At("Vanguard Mk. 1"));
+
+            // A failed native write is reported and does not count as a save.
+            var fail=native.GetType("Assets.Scripts.Persistence.Source",true)!.GetField("Fail")!;
+            changed.SetValue(ship,true);
+            fail.SetValue(null,true);
+            bool failed=!Save();
+            fail.SetValue(null,false);
+            Need(failed && Read(nested)=="5|100|True" && (bool)changed.GetValue(ship)!,"failed write");
+
+            // A new ship never replaces a design that only shares its name. Its first save names it.
+            MarkFresh();
+            Need(!Save() && error!.Contains("different saved design") && Read(nested)=="5|100|True" && Fresh(),"new ship replaced a design");
+            Need(Save("Nightjar") && Name()=="Nightjar" && !Fresh() && Read("Nightjar")=="6|100|True","first save names the ship");
+            changed.SetValue(ship,true);
+            Need(Save() && Read("Nightjar")=="7|100|True" && File.Exists(At("Nightjar")+"_backup"),"later saves follow the new name");
+        }
+        finally { Directory.Delete(dir,true); }
     }
 
     private static void CheckFleet(Assembly native,Assembly mod)

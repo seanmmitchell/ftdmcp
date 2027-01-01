@@ -28,8 +28,8 @@ public sealed partial class BuilderTools
     public string CombatTelemetry(string shipId,string mode="read",int durationSeconds=60,int[]? cell=null,string? grid=null,int offset=0) =>
         Live(new Request { Action="combat_telemetry", ShipId=shipId, Plan=mode, DurationSeconds=durationSeconds, Cell=cell, Grid=grid, Offset=offset });
 
-    [McpServerTool(Name="save_blueprint"), Description("Save a new, locally authored Designer vehicle under a fresh name in the player vehicle library. Get explicit player approval for the name before setting confirmSave=true. Never overwrites. Checks native file readback and total block count. List blueprints after uncertain replies.")]
-    public string SaveBlueprint(string shipId,string name,bool confirmSave=false,bool promoteTuning=false,string? tuningRevision=null) =>
+    [McpServerTool(Name="save_blueprint",Destructive=true), Description("Save a locally authored Designer vehicle. Omit name to save over its current design, which is the normal choice. FtD raises the design's version and keeps the previous file as a backup. Refuses to replace a different or newer design. Pass a fresh name only for the first save of a new ship or when the player wants a separate copy. Set confirmSave=true only when the player asked to save. Checks native file readback and total block count. List blueprints after uncertain replies.")]
+    public string SaveBlueprint(string shipId,string? name=null,bool confirmSave=false,bool promoteTuning=false,string? tuningRevision=null) =>
         Live(new Request { Action="save_blueprint", ShipId=shipId, Name=name, ConfirmSave=confirmSave,
             PromoteTuning=promoteTuning, TuningRevision=tuningRevision });
 }

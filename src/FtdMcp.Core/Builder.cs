@@ -196,6 +196,10 @@ public sealed class EditSession(IDesigner game)
         return reply;
     }
 
+    // Revising the dimensions of a pending preset keeps its name.
+    private string PendingName(string designId) => Ship is { Members.Count: 1, Snapshot: null } && Ship.Design.Id == designId
+        ? Ship.Design.Name : ShipNames.Suggest(Catalog.Find(designId));
+
     private Reply Dispatch(Request request)
     {
         if (request.Expires != 0 && request.Expires < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
@@ -209,6 +213,7 @@ public sealed class EditSession(IDesigner game)
                 var fleet = game.Fleet(new Request { Action="ships" });
                 state.Ships = fleet.Ships;
                 state.NextOffset = fleet.NextOffset;
+                state.CurrentShip = fleet.CurrentShip;
                 if (!fleet.Ok) state.Message += " " + fleet.Message;
             }
             return state;
@@ -241,7 +246,7 @@ public sealed class EditSession(IDesigner game)
                 var draft = request.Action switch
                 {
                     "fleet" => ShipDraft.Group(request.Orders, game.Import, request.Override),
-                    "ship" => new ShipDraft(request.DesignId, request.Length, request.Beam, request.Name, request.Requirements).WithBudget(request.Override),
+                    "ship" => new ShipDraft(request.DesignId, request.Length, request.Beam, request.Name ?? PendingName(request.DesignId), request.Requirements).WithBudget(request.Override),
                     _ => Ship?.Adjust(request.Adjustment,request.Member) ?? throw new ArgumentException("Preview a new ship first.")
                 };
                 game.ShowShip(draft);

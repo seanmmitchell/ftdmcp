@@ -146,16 +146,32 @@ Use `read` during the trial and `stop` to finish early. Use `reset` to clear it.
 
 Shots and hits are deltas of game counters. The APS counter uses FtD’s internal tooltip property. Missing counters produce nulls. A hit may belong to a projectile fired before the window. Reload observations count increases in ready rounds between samples. Record a baseline, repeat from each broadside, and compare the first ten seconds with the whole trial.
 
-## Save a new personal version
+## Save the current design
 
-After pending jobs finish, confirm the new name with the player. Use `save_blueprint` on a locally authored vehicle in solo or host Designer.
+After pending jobs finish and the player asks to save, use `save_blueprint` on a locally authored vehicle in solo or host Designer. Leave out `name` to save over the ship's current design.
 
 ```json
-{"shipId":"<ship>","name":"Basalt v2","confirmSave":true}
+{"shipId":"<ship>","confirmSave":true}
 ```
 
-Use 1–60 characters starting with a letter or digit. Spaces, underscores, parentheses and hyphens are allowed. The mod writes a staged native blueprint in the active player vehicle folder, reloads and counts it, then moves it to the new name without overwriting. It reads the final file again and returns a `FileId` and total block count including subconstructs. After a timeout, use `list_blueprints` with the exact name before retrying. Saving leaves the live ship name, other files and all baselines intact.
+The mod finds the saved design with the ship's name, including in subfolders, and saves over it with the game's own save. FtD raises the design's version if the ship changed and keeps the file it replaced beside it as `.blueprint_backup`. Each save replaces that backup, so it is one step back. The game's autosaves are separate. A ship with no saved design gets its first file.
+
+The save is refused, with nothing written, when:
+
+- The ship is new from a preset or a live copy, and its name already belongs to a saved design.
+- The saved design has a higher version than this ship.
+- Several saved designs share the name.
+
+## Save a separate copy
+
+Pass a fresh `name` to create a new file. This never overwrites. The live ship keeps its own name, except that the first save of a new ship also names it.
+
+```json
+{"shipId":"<ship>","name":"Nightjar","confirmSave":true}
+```
+
+Use 1–60 characters starting with a letter or digit. Spaces, underscores, parentheses and hyphens are allowed. The mod writes a staged native blueprint in the active player vehicle folder, reloads and counts it, then publishes it. It reads the final file again and returns a `FileId` and total block count including subconstructs. After a timeout, use `list_blueprints` with the exact name before retrying. Saving leaves other files and all baselines intact.
 
 ## Release checks
 
-The offline suite exercises MCP discovery, approval and retry rules, parsing, clearance arithmetic, settings apply and undo on a simulated gun, plus portable compilation. The candidate still needs live solo and host/guest testing. On a copy, compare both missile banks, retune one gun and undo it, exercise AI navigation, check both broadsides, run a timed trial, save a fresh version, refuse a duplicate name, reload and compare each system.
+The offline suite exercises MCP discovery, approval and retry rules, parsing, clearance arithmetic, settings apply and undo on a simulated gun, plus portable compilation. The candidate still needs live solo and host/guest testing. On a copy, compare both missile banks, retune one gun and undo it, exercise AI navigation, check both broadsides, run a timed trial, save over the current design, save a separate copy, refuse a duplicate name, reload and compare each system.

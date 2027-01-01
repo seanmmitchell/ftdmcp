@@ -445,10 +445,10 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal, Func
         if (r.Action=="save_blueprint")
         {
             if (!r.ConfirmSave || r.RequestHost || r.Requester!=null)
-                return Reply.Fail("Confirm the new local blueprint name with confirmSave=true.");
+                return Reply.Fail("Confirm this local save with confirmSave=true.");
             if (port.Denied(ship) is string reason) return Reply.Fail(reason);
             if (queue.Any(b=>b.Ship==ship)) return Reply.Fail("Wait for queued edits before saving.");
-            r.Name=CombatRules.BlueprintName(r.Name);
+            if (r.Name!=null) r.Name=CombatRules.BlueprintName(r.Name);
             return port.Read(r);
         }
         if (r.Action=="preview_edit" && r.OperationId==null) r.OperationId=Guid.NewGuid().ToString("N");

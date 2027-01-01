@@ -174,7 +174,7 @@ Check("every ship and catalogue query owns its profile, mounting pads and dimens
     }
     Require(JsonSerializer.Serialize(Catalog.Designs) == originals);
 });
-Check("single-word names agree across the catalog, gallery, guide and individual or grouped commands", () =>
+Check("preset labels agree across the catalog, gallery and guide, and new ships get their own names", () =>
 {
     var fleet = Catalog.Designs;
     Require(fleet.Select(d => d.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == fleet.Count);
@@ -195,15 +195,30 @@ Check("single-word names agree across the catalog, gallery, guide and individual
         Require(System.Text.RegularExpressions.Regex.IsMatch(d.Name, "^[A-Z][a-z]+$"),d.Id);
         Require(names[d.Id] == d.Name && guide.Contains($"| {Title(d.Class)} | {Title(d.Style)} | {d.Name} |"),d.Name);
         var s = NewSession();
-        Require(Run(s,$"build a new {d.Style} {d.Class}").Ok && s.Ship!.Design.Name == d.Name);
+        Require(Run(s,$"build a new {d.Style} {d.Class}").Ok && !ShipNames.IsPreset(s.Ship!.Design.Name));
         Require(Run(s,$"build two {d.Style} {d.Class}s").Ok);
         Require(Run(s,"make ship two longer").Ok);
         var copies = Run(s,"build it").Ships!;
-        Require(copies.Length == 2 && copies.All(c => c.Name == d.Name) && copies[0].ShipId != copies[1].ShipId,d.Id);
+        Require(copies.Length == 2 && copies.All(c => !ShipNames.IsPreset(c.Name)) && copies[0].Name != copies[1].Name &&
+            copies[0].ShipId != copies[1].ShipId,d.Id);
         var clone = s.Execute(new Request { Action = "fleet", Target = Run(s,"inspect").Target,
             Orders = [new ShipOrder { ShipId = copies[1].ShipId }] });
-        Require(clone.Ok && Run(s,"build it").Ships!.Single().Name == d.Name,d.Id);
+        Require(clone.Ok && Run(s,"build it").Ships!.Single().Name == copies[1].Name,d.Id);
+        // Every suggestion has to be valid to preview and to save.
+        var taken = new List<string>();
+        for (int i = 0; i < 40; i++) taken.Add(ShipNames.Suggest(d,taken));
+        Require(taken.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 40 && taken.All(n => !ShipNames.IsPreset(n) &&
+            ShipOrder.ValidateName(n) == n && CombatRules.BlueprintName(n) == n),d.Id);
     }
+    // The player can still choose the preset's own name. A revised preview keeps whichever name it had.
+    var named = NewSession();
+    Request Ask(string? name,int length = 0) => new() { Action = "ship", DesignId = "sleek-cruiser", Name = name, Length = length,
+        Target = Run(named,"inspect").Target, PreviewId = named.PreviewId };
+    Require(named.Execute(Ask("Mistral")).Ok && named.Ship!.Design.Name == "Mistral");
+    Require(named.Execute(Ask(null,119)).Ok && named.Ship!.Design.Name == "Mistral" && named.Ship.Design.Length == 119);
+    Require(Run(named,"make it longer").Ok && named.Ship!.Design.Name == "Mistral" && Run(named,"cancel").Ok);
+    var mixed = ShipDraft.Group([new ShipOrder { DesignId="fast-frigate" },new ShipOrder { DesignId="fast-frigate",Name="Kestrel" }],_ => throw new Exception());
+    Require(mixed.Members[0].Design.Name != "Kestrel" && mixed.Members[1].Design.Name == "Kestrel");
 });
 Check("ship phrases, revisions, stale confirmation, cancellation and one-time spawn", () =>
 {
@@ -226,7 +241,7 @@ Check("ship phrases, revisions, stale confirmation, cancellation and one-time sp
     Require(Run(s, "build a new sleek cruiser").Ok);
     var submit = At(s, "build it");
     var first = s.Execute(submit);
-    Require(first.Ok && first.Message.Contains("Mistral") && s.Ship == null);
+    Require(first.Ok && first.Message.Contains("sleek cruiser") && s.Ship == null);
     Require(ReferenceEquals(first, s.Execute(submit)) && !Run(s, "build it").Ok);
 });
 Check("all deck shapes pack every cell exactly once", () =>
@@ -593,12 +608,12 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         Require(Call("inspect_construct",new {}).PreviewId == lengthened.PreviewId);
         Require(Call("cancel_preview",new { target, previewId = lengthened.PreviewId }).Ok);
         var hull = Call("preview_ship", new { target, designId = "sleek-cruiser" });
-        Require(hull.Ok && hull.Preview!.Contains("Mistral"), hull.Message);
+        Require(hull.Ok && !hull.Preview!.Contains("Mistral"), hull.Message);
         var wider = Call("adjust_ship", new { target, previewId = hull.PreviewId, adjustment = "wider" });
         Require(wider.Ok && wider.Preview!.Contains("109 by 19"), wider.Message);
         Require(!Call("apply_build", new { target, previewId = hull.PreviewId }).Ok);
         var spawned = Call("apply_build", new { target, previewId = wider.PreviewId });
-        Require(spawned.Ok && spawned.Ships!.Single().Name == "Mistral");
+        Require(spawned.Ok && hull.Preview!.StartsWith(spawned.Ships!.Single().Name + ","));
         var pending = Call("preview_deck", new { target, length = 4, width = 3 });
         Require(pending.Ok && pending.PreviewId != null, pending.Message);
         Require(Call("apply_build", new { target, previewId = pending.PreviewId }).Ok);
@@ -613,7 +628,7 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         var large = Call("preview_fleet",new {target,ships=five,@override=true});
         Require(large.Ok && large.LimitsOverridden && large.PreviewBlocks > 0,large.Message);
         var revised = Call("adjust_ship",new {target,previewId=large.PreviewId,member=5,adjustment="longer"});
-        Require(revised.Ok && revised.LimitsOverridden && revised.Preview!.Contains("5. Sirocco 67x11"));
+        Require(revised.Ok && revised.LimitsOverridden && System.Text.RegularExpressions.Regex.IsMatch(revised.Preview!,@"5\. (?!Sirocco)[\w -]+ 67x11"));
         Require(Call("cancel_preview",new {target,previewId=revised.PreviewId}).Ok);
         Require(!Call("preview_fleet",new {target,ships=five}).Ok);
         var fleet = Call("preview_fleet", new { target, ships });
@@ -630,6 +645,8 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         var selected = Call("select_ship",new {target,shipId,build=true,cell=new[]{1,2,3}});
         Require(selected.Ok && selected.Target != target,selected.Message);
         Require(Call("inspect_ship",new {shipId}).Ships!.Single().Selected);
+        foreach (var source in new[]{"inspect_construct","list_ships"})
+            Require(Call(source,new {}).CurrentShip is { Name: "Twin" } current && current.ShipId == shipId,source);
         Require(!Call("preview_deck",new {target,length=1}).Ok);
         var snapshot = Call("preview_fleet",new {target=selected.Target,ships=new[]{new {shipId,name="Revision B"}}});
         Require(snapshot.Ok && snapshot.Preview!.Contains("Revision B"), snapshot.Message);
@@ -678,6 +695,8 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
         Require(!config.Ok && config.Message.Contains("live "+LiveOptions.Version),config.Message);
         var deniedSave=Call("save_blueprint",new { shipId=testShip,name="Basalt v2" });
         Require(!deniedSave.Ok && deniedSave.Message.Contains("confirmSave"),deniedSave.Message);
+        var deniedOver=Call("save_blueprint",new { shipId=testShip });
+        Require(!deniedOver.Ok && deniedOver.Message.Contains("confirmSave"),deniedOver.Message);
         var offlineSave=Call("save_blueprint",new { shipId=testShip,name="Basalt v2",confirmSave=true });
         Require(!offlineSave.Ok && offlineSave.Message.Contains("live "+LiveOptions.Version),offlineSave.Message);
         var mounts=Call("find_mounts",new {shipId=twins[0].ShipId});

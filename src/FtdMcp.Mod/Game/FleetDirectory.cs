@@ -2,6 +2,7 @@ using Assets.Scripts;
 using Assets.Scripts.Persistence;
 using BrilliantSkies.Core.FilesAndFolders;
 using BrilliantSkies.Core.Types;
+using BrilliantSkies.Ftd.Avatar;
 using BrilliantSkies.Ftd.Avatar.Build;
 using FtdMcp.Core;
 using UnityEngine;
@@ -18,8 +19,10 @@ internal sealed partial class FleetDirectory
 
     private readonly Dictionary<MainConstruct,(ShipTrial trial,float until)> trials = new();
     private float nextSample;
+    // New ships from a preset or a live copy. Their name can match a design they did not come from.
+    private readonly HashSet<MainConstruct> unsaved = new();
 
-    public void Reset() { ids.Clear(); byId.Clear(); identities.Clear(); files.Clear(); trials.Clear(); briefs.Clear(); DrivePolicies.Clear(); nextSample = 0; }
+    public void Reset() { ids.Clear(); byId.Clear(); identities.Clear(); files.Clear(); trials.Clear(); briefs.Clear(); DrivePolicies.Clear(); unsaved.Clear(); nextSample = 0; }
 
     // Only recently inspected team ships are sampled. Never block an MCP call while waiting for motion.
     public void Sample()
@@ -70,6 +73,7 @@ internal sealed partial class FleetDirectory
         }
         identities.Remove(ship);
         trials.Remove(ship);
+        unsaved.Remove(ship);
     }
 
     private void Refresh()
@@ -128,7 +132,10 @@ internal sealed partial class FleetDirectory
         try
         {
             Refresh();
-            result.Ships = ids.Keys.Where(c => !before.Contains(c)).Take(draft.Members.Count).Select(c => Read(c,null)).ToArray();
+            var spawnedShips = ids.Keys.Where(c => !before.Contains(c)).ToArray();
+            foreach (var c in spawnedShips)
+                if (!draft.Members.Any(m => m.FromFile && m.Design.Name == c.GetBlueprintName())) unsaved.Add(c);
+            result.Ships = spawnedShips.Take(draft.Members.Count).Select(c => Read(c,null)).ToArray();
             foreach (var reading in result.Ships)
                 if (byId.TryGetValue(reading.ShipId,out var spawned)) reading.Advice=VesselInspector.StartupReport(spawned);
         }
@@ -167,6 +174,25 @@ internal sealed partial class FleetDirectory
         };
     }
 
+    // In build mode, the ship being built. Otherwise ask FtD for the ship in view or the closest one,
+    // as its own save screen does.
+    private CurrentShip? InFront(MainConstruct? building,MainConstruct? near)
+    {
+        var ship = building ?? near;
+        if (ship == null || !ids.TryGetValue(ship,out var id)) return null;
+        return new CurrentShip { ShipId = id, Name = Label(ship.GetBlueprintName()), Reason = building != null
+            ? "In build mode" : $"In view or closest, {Vector3.Distance(Camera.main.transform.position,ship.SafePosition):0} m away" };
+    }
+
+    private static MainConstruct? Near()
+    {
+        try
+        {
+            return ClientInterface.GetInterface()?.Get_I_All_ConstructableSelector()?.Get_LookC_CloseC(FindingReference.Camera);
+        }
+        catch (Exception) { return null; } // A missing camera or selector must not hide the ship list.
+    }
+
     public Reply Execute(Request r, MainConstruct? selected)
     {
         if (r.Action == "blueprints")
@@ -176,7 +202,12 @@ internal sealed partial class FleetDirectory
             return page;
         }
         Refresh();
-        if (r.Action == "ships") return ShipReading.Page(ids.Keys.Select(c => Read(c,selected)),r.Offset,r.Name);
+        if (r.Action == "ships")
+        {
+            var page = ShipReading.Page(ids.Keys.Select(c => Read(c,selected)),r.Offset,r.Name);
+            page.CurrentShip = InFront(selected,selected == null ? Near() : null);
+            return page;
+        }
         var ship = Find(r.ShipId);
         if (r.Action == "read_ship")
         {
@@ -267,6 +298,7 @@ internal sealed partial class FleetDirectory
             throw new ArgumentException("Vehicle bounds are outside the placement range.");
         bp.blueprintName = order.Name ?? Label(bp.blueprintName);
         return new ShipDraft(new FleetDesign { Name = bp.blueprintName, Length = Mathf.CeilToInt(size.z),
-            Beam = Mathf.CeilToInt(size.x), Depth = Mathf.CeilToInt(size.y) }, bp, bp.CalculateTotalBlockCount());
+            Beam = Mathf.CeilToInt(size.x), Depth = Mathf.CeilToInt(size.y) }, bp, bp.CalculateTotalBlockCount())
+            { FromFile = order.FileId != null && order.Name == null };
     }
 }

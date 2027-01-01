@@ -14,6 +14,10 @@
 ## 0.7.0 RC5
 
 - [x] Check 52 tools over stdio and HTTP, including `builder_guide`, `startup_check` and the three selection tools. Compare a frozen selection against explicit cells through preview using the 480-beam fixture.
+- [x] Compile the current-ship lookup and native save-over against the installed game. Run the save rules on temporary files with the offline fixture.
+- [ ] Check `CurrentShip` in build mode, looking at a ship, beside one of two ships and with an enemy closest.
+- [ ] On a disposable ship, edit and save over its design twice. Check the version, `.blueprint_backup`, docked drones and a design in a subfolder. Load an older copy and check that saving is refused.
+- [ ] Spawn a preset under the name of an existing design. Check that saving is refused, then save with a fresh name and check that the ship takes it.
 - [ ] Measure live selection capture, refinement, overlay, dispatch and readback costs on a disposable ship. Include guest and host approval checks.
 
 ## 0.7.0 RC4
@@ -66,7 +70,7 @@ The Windows fleet release is the reference build for From the Depths 4.4.5. Its 
 
 ## Naming update · 0.3.1
 
-The preset name comes from `fleet/designs.json`. Keep names unchanged when creating multiple ships, resizing or cloning. A preview position and a live ship ID distinguish copies. Only a player-requested name should override the source. Existing live ships and personal saves keep their names.
+0.8.0 replaces this rule. Preset names come from `fleet/designs.json` and only label the baselines. A new ship gets its own name unless the player asks for the preset's. Resizing and cloning keep the name. A preview position and a live ship ID distinguish copies. Existing live ships and personal saves keep their names.
 
 ## Offline checks
 
@@ -78,7 +82,7 @@ The preset name comes from `fleet/designs.json`. Keep names unchanged when creat
 
 ## Remaining live checks
 
-- [ ] After a planned upgrade, verify that F8 and MCP both produce two ships named exactly Sirocco and the second ship can be targeted separately.
+- [ ] After a planned upgrade, verify that F8 and MCP both produce two ships with separate names, neither of them Sirocco, and the second ship can be targeted separately.
 - [ ] Spawn an equipped Mistral in open water. Check both engines, material supply, power production and consumption at full throttle, rudder direction, speed, and acceleration. Walk from the aft deck to the helm and down the hatch. Check pump sealing after closing the hatch.
 - [ ] Compare two Siroccos with the same name and different lengths. Confirm unique ShipIds, compare a saved personal copy and a live copy, select one by ID and verify that the other keeps its block count. Recheck the source save. Move another vehicle into a pending berth and verify rejection.
 

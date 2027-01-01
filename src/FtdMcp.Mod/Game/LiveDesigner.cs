@@ -55,7 +55,7 @@ internal sealed partial class Designer : IEngineeringReview, IRemovalPlanner, II
         if (request.Action=="search_blocks" || (request.Action=="describe_block" && request.ShipId==null))
             return vessels.Read(null,request);
         var ship=Resolve(request.ShipId!);
-        if (request.Action=="save_blueprint") return directory.Save(ship,request.Name!,request);
+        if (request.Action=="save_blueprint") return directory.Save(ship,request.Name,request);
         if (request.Action=="design_brief") return directory.Brief(ship,request);
         request.Brief=directory.ActiveBrief(request.ShipId!);
         if (request.Action=="commission_ship" && request.Query==null && directory.DrivePolicies.TryGetValue(request.ShipId!,out var policy))
