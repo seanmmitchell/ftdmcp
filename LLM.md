@@ -44,7 +44,8 @@ with the tools, use the [builder skill](.agents/skills/ftd-builder/SKILL.md) ins
 - Do not make a tool depend on the builder skill. Every tool works without it.
 - Do not add or remove a file of the portable package in one place: `Build.ps1` copies it and the
   list in `Release.ps1` has to match exactly.
-- Do not rename the **Offline checks** job. Branch protection requires it by name.
+- Do not rename the jobs **Offline checks**, **Agent docs**, **PR evidence** or **No DO NOT MERGE
+  label**. The branch rules require them by name.
 - Do not put instructions in `AGENTS.md` or `CLAUDE.md`; they only route.
 
 ## What this is
