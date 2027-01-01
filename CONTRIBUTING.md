@@ -13,6 +13,7 @@ Use `dev` as the base for feature branches and pull requests. Keep `main` for re
 | `src/FtdMcp.Mod` | Game integration, native commands, permissions and readback |
 | `tests/FtdMcp.Tests` | Executable checks, isolated game API fixture and demo client |
 | `fleet` | Reference designs, gallery and generator |
+| `docs` | Player guides and the live-testing checklist. `docs/releases` has one file per version |
 | `.agents/skills/ftd-builder` | Shared player guidance for the companion and local agents |
 | `.agents/skills/review-loop` | The review that comes before every push |
 
@@ -41,7 +42,7 @@ On Windows, the tests emulate commands when an English speech recognizer is inst
 ./Release.ps1 -Tag v0.8.0-rc2 -OutputDirectory artifacts/rehearsal -Speech -GamePath 'D:\SteamLibrary\steamapps\common\From The Depths'
 ```
 
-Use [the Designer checklist](PLAN.md) for live testing. Keep live flags such as `--designer-proof` out of CI. That scenario spawns and edits ships. If changing the preset generator, regenerate the local gallery with `dotnet run --file fleet/UpdateGallery.cs` and review the diff.
+Use [the Designer checklist](docs/PLAN.md) for live testing. Keep live flags such as `--designer-proof` out of CI. That scenario spawns and edits ships. If changing the preset generator, regenerate the local gallery with `dotnet run --file fleet/UpdateGallery.cs` and review the diff.
 
 Include a regression test for behavior changes. Describe the before and after behavior, the checks you ran, and any outstanding in-game checks. For issues, include the build IDs, protocol, and the smallest reproduction you can share. Remove personal paths, player identities and session data. Keep game assemblies, saves, blueprints, credentials and local build products out of commits.
 
@@ -82,7 +83,7 @@ A PR that changes what a player sees must show it: the fleet gallery, the deck p
 
 ## Releases
 
-1. Keep the base version in `Directory.Build.props`, `src/FtdMcp.Mod/plugin.json` and `LiveOptions.Version` consistent. Set `LiveOptions.BuildId` to that version or add a candidate suffix such as `-rc4`. Update the corresponding `RELEASE-X.Y.Z.md`, guides and default build paths.
+1. Keep the base version in `Directory.Build.props`, `src/FtdMcp.Mod/plugin.json` and `LiveOptions.Version` consistent. Set `LiveOptions.BuildId` to that version or add a candidate suffix such as `-rc4`. Update the corresponding `docs/releases/X.Y.Z.md` and its row in `docs/README.md`, the guides and default build paths.
 2. Merge the tested changes to `main`. Run **Release** manually in [Actions](https://github.com/seanmmitchell/ftdmcp/actions/workflows/release.yml) for a dry run. It retains the tested ZIP and SHA-256 file as the `ftdmcp-win-x64` artifact for seven days. A manual run never publishes.
 3. When ready to publish, push a tag matching `v` plus the exact build ID on a commit in `main`. The tag workflow repeats the tests, verifies the tag still points to the tested commit, checks main history, and verifies the checksum before creating a GitHub Release. Candidate tags such as `v0.8.0-rc2` produce prereleases. A stable tag such as `v0.8.0` requires a matching stable build.
 

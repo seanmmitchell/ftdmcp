@@ -43,7 +43,7 @@ For a material change, prefer one `preview_edit` with a `replace` selector. This
 {"shipId":"<ship>","operationId":"refit-trial-01","replace":{"min":[-2,0,-6],"max":[2,0,-2],"block":"<source GUID>","withBlock":"<replacement GUID>"}}
 ```
 
-Check the selected roots with `verify_edit`. Replacement preserves rotation and colour and requires an identical footprint. The native refit and erase shortcuts require an exact match to approved targets. Other selections use bounded dispatches with shared connectivity checks when safe. See the [test guide](RELEASE-0.8.0.md) for cancellation and undo.
+Check the selected roots with `verify_edit`. Replacement preserves rotation and colour and requires an identical footprint. The native refit and erase shortcuts require an exact match to approved targets. Other selections use bounded dispatches with shared connectivity checks when safe. See the [test guide](releases/0.8.0.md) for cancellation and undo.
 
 Use one `preview_edit` and one `apply_edit` for the whole group. All 0.8.0 builds accept an `operations` array with one `{"action":"remove","cell":[x,y,z]}` per block root. Use that form for mixed edits and guest proposals.
 

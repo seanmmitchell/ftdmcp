@@ -39,12 +39,12 @@ Dimensions are length × beam × keel-to-deck depth in metres. Pad diameters run
 
 Say **“Build a new sleek submarine”** or use `sleek-submarine`, `armored-submarine` or `fast-submarine` with `preview_ship`. Each has a rounded hull, a narrow sail, two stern screws and two pairs of vertical propellers under the hull. Keep the water below both pairs clear.
 
-These are manual starters without automatic depth hold. On a live copy, use [`configure_vehicle`](../VEHICLES.md#select-a-vehicle-profile) with `vehicleProfile: "submarine"` and `tuning: {}` to review the full-axis helm and drive settings. Check the proposed edits before applying them. Close the hatch, adjust the pump for near-neutral buoyancy and test diving and surfacing with seabed clearance. Use `commission_ship` with the same profile to check all four vertical drives and measure depth changes.
+These are manual starters without automatic depth hold. On a live copy, use [`configure_vehicle`](../docs/VEHICLES.md#select-a-vehicle-profile) with `vehicleProfile: "submarine"` and `tuning: {}` to review the full-axis helm and drive settings. Check the proposed edits before applying them. Close the hatch, adjust the pump for near-neutral buoyancy and test diving and surfacing with seabed clearance. Use `commission_ship` with the same profile to check all four vertical drives and measure depth changes.
 
 ## Make a personal variant
 
 Each preview starts from a copy. Use “Make it longer” for 10 m more length or “Make it wider” for 2 m more beam. The reverse commands are “Make it shorter” and “Make it narrower”. Check the pad sizes after resizing. Once you say “Build it”, point at your ship, press B and save your changes in Designer under a new name. The next request for the same style and class starts from the same baseline.
 
-To compare two variants, say “Build two sleek frigates” and then “Make ship two longer”. Use the [MCP workflow](../README.md#iterate-with-mcp) to compare different classes, bring in a saved blueprint or duplicate one of your live ships before editing.
+To compare two variants, say “Build two sleek frigates” and then “Make ship two longer”. Use the [MCP workflow](../docs/USAGE.md#iterate-with-mcp) to compare different classes, bring in a saved blueprint or duplicate one of your live ships before editing.
 
 Each starter has one air pump and a metal bottom. Hulls at least 7 m deep also have a lead keel. Leave the pump in contact with the interior air when adding equipment. Check for flooding after cutting through the deck. If the ship lists, compare port and starboard loads. For excessive roll, try moving heavy components lower. Check trim and stability again in waves before adding active controls.
