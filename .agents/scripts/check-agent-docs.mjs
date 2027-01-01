@@ -1,4 +1,5 @@
-// Checks the agent docs and review-loop files stay small, routed and linked.
+// Checks the agent docs and review-loop files stay small and routed, and that links in
+// them, the README and the guides resolve.
 // Usage: node .agents/scripts/check-agent-docs.mjs   (no dependencies)
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -44,8 +45,8 @@ for (const key of ['uiPaths', 'allowMedia']) {
   }
 }
 
-// Every relative link an agent might follow must resolve.
-const docs = ['AGENTS.md', 'CLAUDE.md', 'LLM.md', 'CONTRIBUTING.md'];
+// Every relative link an agent or player might follow must resolve.
+const docs = ['AGENTS.md', 'CLAUDE.md', 'LLM.md', 'CONTRIBUTING.md', 'README.md'];
 const walk = (dir) => {
   if (!existsSync(join(root, dir))) return;
   for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
@@ -54,7 +55,7 @@ const walk = (dir) => {
     else if (path.endsWith('.md')) docs.push(path);
   }
 };
-['.agents', '.claude/skills', '.claude/agents'].forEach(walk);
+['.agents', '.claude/skills', '.claude/agents', 'docs', 'fleet'].forEach(walk);
 for (const doc of docs) {
   const text = read(doc).replace(/```[\s\S]*?```/g, '');
   for (const m of text.matchAll(/\]\((?:<([^>]+)>|([^)\s]+))(?:\s+"[^"]*")?\)/g)) {

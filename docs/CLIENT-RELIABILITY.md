@@ -34,7 +34,7 @@ Use a fresh folder for each upgrade. Windows keeps an active companion executabl
 
 ## Client contract
 
-Stdio, [shared stdio](README.md#share-one-mcp-host-across-chats) and loopback HTTP use one tool schema and one result filter. Tool discovery describes input fields, including coordinates, units, accepted choices and the purpose of approval flags. The inspection tools that also control trial state are marked as mixed operations. Use the read mode to leave a trial alone.
+Stdio, [shared stdio](../README.md#share-one-mcp-host-across-chats) and loopback HTTP use one tool schema and one result filter. Tool discovery describes input fields, including coordinates, units, accepted choices and the purpose of approval flags. The inspection tools that also control trial state are marked as mixed operations. Use the read mode to leave a trial alone.
 
 The first text block retains the original JSON response unless it exceeds the [size limit](#when-a-reply-is-too-large). For replies with `Ok`, the result also contains a `structuredContent` object with compact status fields and the same original response under `reply`. Clients that show only structured output can read ship rows, `Data`, `Suggested` and receipts there. Rejected requests set MCP `isError` and include guidance. Check the receipt status separately. A pending or partial batch can be a successful MCP request. A timeout or unknown outcome is never permission to replay a write.
 

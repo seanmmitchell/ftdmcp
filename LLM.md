@@ -12,9 +12,9 @@ with the tools, use the [builder skill](.agents/skills/ftd-builder/SKILL.md) ins
    `main` holds reviewed changes and is what releases are tagged on.
 3. Before every push, run the review-loop skill (`.agents/skills/review-loop/SKILL.md`) with at
    least one independent reviewer.
-4. Read the guide for the area you change: [live editing](LIVE-EDITING.md),
-   [client behavior](CLIENT-RELIABILITY.md), [geometry](GEOMETRY.md),
-   [assemblies](ASSEMBLIES.md), [vehicles](VEHICLES.md) or [engineering](ENGINEERING.md).
+4. Read the guide for the area you change: [live editing](docs/LIVE-EDITING.md),
+   [client behavior](docs/CLIENT-RELIABILITY.md), [geometry](docs/GEOMETRY.md),
+   [assemblies](docs/ASSEMBLIES.md), [vehicles](docs/VEHICLES.md) or [engineering](docs/ENGINEERING.md).
 
 ## What NOT to Do
 
@@ -63,6 +63,7 @@ also has a voice mode and compiles the mod against the player's own copy of the 
 | `src/FtdMcp.Mod` | The game side: native commands, permissions and readback |
 | `tests/FtdMcp.Tests` | The offline suite, a console program with a fixture of the game's API |
 | `fleet` | Reference designs, the gallery and its generator |
+| `docs` | Guides, the live-test checklist and, in `docs/releases`, notes for each version |
 
 ## Checks
 
@@ -98,5 +99,5 @@ node .agents/scripts/check-agent-docs.mjs              # after changing agent do
 - The version is in `Directory.Build.props`, `src/FtdMcp.Mod/plugin.json` and
   `LiveOptions.Version`. The release steps are in [CONTRIBUTING.md](CONTRIBUTING.md#releases).
 - After changing the preset generator, regenerate the gallery and review its diff.
-- Checks that still need the game are listed in [PLAN.md](PLAN.md). Add yours there instead of
+- Checks that still need the game are listed in [PLAN.md](docs/PLAN.md). Add yours there instead of
   calling the change verified.

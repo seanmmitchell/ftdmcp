@@ -60,12 +60,18 @@ try {
     if (!$CompanionOnly) {
         $files = @(
             'Install-Mod.cmd', 'Start-Voice.cmd', 'ftdmcp.example.json', 'tests/Measure-BulkEdit.ps1',
-            'README.md', 'AGENTS.md', 'LLM.md', 'USAGE.md', 'CONTRIBUTING.md', 'ENGINEERING.md', 'VEHICLES.md', 'GEOMETRY.md', 'ASSEMBLIES.md',
-            'LIVE-EDITING.md', 'PLAN.md', 'CLIENT-RELIABILITY.md'
+            'README.md', 'AGENTS.md', 'LLM.md', 'CONTRIBUTING.md'
+        )
+        Copy-Item -LiteralPath $files -Destination $stage
+        # Keep the repository layout so relative links work in the package.
+        $guides = @(
+            'docs/USAGE.md', 'docs/ENGINEERING.md', 'docs/VEHICLES.md', 'docs/GEOMETRY.md', 'docs/ASSEMBLIES.md',
+            'docs/LIVE-EDITING.md', 'docs/PLAN.md', 'docs/CLIENT-RELIABILITY.md'
         )
         $manifest = Get-Content -LiteralPath 'src/FtdMcp.Mod/plugin.json' -Raw | ConvertFrom-Json
-        $files += "RELEASE-$($manifest.version).md"
-        Copy-Item -LiteralPath $files -Destination $stage
+        $releases = New-Item -ItemType Directory -Path (Join-Path $stage 'docs/releases') -Force
+        Copy-Item -LiteralPath $guides -Destination $releases.Parent.FullName
+        Copy-Item -LiteralPath "docs/releases/$($manifest.version).md" -Destination $releases.FullName
         $skill = New-Item -ItemType Directory -Path (Join-Path $stage '.agents/skills/ftd-builder') -Force
         Copy-Item -LiteralPath '.agents/skills/ftd-builder/SKILL.md' -Destination $skill.FullName
         $claude = New-Item -ItemType Directory -Path (Join-Path $stage '.claude/skills/ftd-builder') -Force

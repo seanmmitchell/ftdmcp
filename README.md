@@ -10,7 +10,7 @@ Choose from [18 starter ships](fleet/DESIGNS.md), including [three submarines](f
 
 ![Mistral cruiser deck plan and side profile](fleet/Mistral.png)
 
-**0.8.0 RC2** targets Windows x64, FtD 4.4.5 and bridge protocol 7. This is an unofficial release candidate. Use disposable copies for live trials. In-game performance, adaptive steering under load and two-player behavior still need [live validation](PLAN.md).
+**0.8.0 RC2** targets Windows x64, FtD 4.4.5 and bridge protocol 7. This is an unofficial release candidate. Use disposable copies for live trials. In-game performance, adaptive steering under load and two-player behavior still need [live validation](docs/PLAN.md).
 
 ## Try it without the game
 
@@ -58,9 +58,9 @@ For a JSON-based stdio client, merge this entry into its MCP configuration and r
 }
 ```
 
-Run [`startup_check`](CLIENT-RELIABILITY.md#check-startup) after connecting. It checks the loaded builds, embedded presets and Designer availability. You can list and review presets with the game closed. When upgrading, use a fresh folder and restart the companion before refreshing discovery.
+Run [`startup_check`](docs/CLIENT-RELIABILITY.md#check-startup) after connecting. It checks the loaded builds, embedded presets and Designer availability. You can list and review presets with the game closed. When upgrading, use a fresh folder and restart the companion before refreshing discovery.
 
-Large region and damage queries return a selection ID. Use `refine_selection` to exclude protected areas and pass the result directly to `preview_edit`. See the [selection examples and response modes](CLIENT-RELIABILITY.md#reuse-a-selection).
+Large region and damage queries return a selection ID. Use `refine_selection` to exclude protected areas and pass the result directly to `preview_edit`. See the [selection examples and response modes](docs/CLIENT-RELIABILITY.md#reuse-a-selection).
 
 Use `inspect_construct` and `list_ships` before editing. Preview with `preview_edit`, submit the approved plan once with `apply_edit`, and track its operation ID with `verify_edit`. A timed-out or partial result can include successful edits. Check the original operation before trying again.
 
@@ -82,13 +82,13 @@ The worker exits **60 seconds after the last relay disconnects**. An open chat c
 
 The first relay is the parent process of the worker. A client that force-closes its whole process tree also ends the worker and disconnects the other chats. Reconnecting starts a new one. Use plain `mcp` for such a client.
 
-The worker does not replay interrupted requests. If the connection drops during an edit, reconnect and check the original operation with `verify_edit`. Live plans and approvals belong to the game. See [preview expiry](LIVE-EDITING.md#apply-a-reviewed-change).
+The worker does not replay interrupted requests. If the connection drops during an edit, reconnect and check the original operation with `verify_edit`. Live plans and approvals belong to the game. See [preview expiry](docs/LIVE-EDITING.md#apply-a-reviewed-change).
 
 The companion checks its managed heap once tool calls and discovery have been quiet for 30 seconds and at least five minutes have passed since its last requested compaction. It requests compaction at 128 MiB, or at 64 MiB under high system memory pressure. The game keeps its own garbage collection policy.
 
 ### Optional building and session guidance
 
-Try “Build me a sub for coastal patrol” or “Check this destroyer's steering and repairs, then put the main guns and missiles on separate inputs.” The [builder skill](.agents/skills/ftd-builder/SKILL.md) helps the assistant compare presets, explain tradeoffs and plan edits. It works through chat. F8 still uses [fixed phrases](USAGE.md).
+Try “Build me a sub for coastal patrol” or “Check this destroyer's steering and repairs, then put the main guns and missiles on separate inputs.” The [builder skill](.agents/skills/ftd-builder/SKILL.md) helps the assistant compare presets, explain tradeoffs and plan edits. It works through chat. F8 still uses [fixed phrases](docs/USAGE.md).
 
 Explore the tools directly. The companion sends no guide at startup and all tools work independently of it. Any client can call `builder_guide` to read the guide, including in sessions outside this folder. Clients with MCP resource support can also discover the guide via `resources/list` and read `ftdmcp://guides/ftd-builder` via `resources/read` over stdio or HTTP. This resource is separate from the in-game `list_resources` tool.
 
@@ -100,17 +100,19 @@ For a handoff, try “Use the builder guide to summarize this session. What chan
 
 ### Use F8
 
-Run **Start-Voice.cmd** in the build folder. With an English Windows speech recognizer and a microphone, hold F8, say **“Build two sleek frigates”**, then release. Review the preview before saying **“Build it”** or **“Cancel”**. Voice uses a fixed [command vocabulary](USAGE.md). For free-form design requests, use an MCP client.
+Run **Start-Voice.cmd** in the build folder. With an English Windows speech recognizer and a microphone, hold F8, say **“Build two sleek frigates”**, then release. Review the preview before saying **“Build it”** or **“Cancel”**. Voice uses a fixed [command vocabulary](docs/USAGE.md). For free-form design requests, use an MCP client.
 
 ## Guides
 
 | Goal | Guide |
 | --- | --- |
-| Spawn and resize a ship, compare copies or use voice | [Designer and voice](USAGE.md) · [Fleet](fleet/DESIGNS.md) |
-| Inspect systems, plan propulsion or commission a ship | [Engineering](ENGINEERING.md) · [Vehicle tuning](VEHICLES.md) |
-| Inspect hull shape, move or reuse components | [Geometry](GEOMETRY.md) · [Assemblies](ASSEMBLIES.md) |
-| Apply edits, undo work, save blueprints or recover a batch | [Live editing](LIVE-EDITING.md) · [Client behavior](CLIENT-RELIABILITY.md) |
-| Test the candidate and configure limits | [RC2 guide](RELEASE-0.8.0.md) · [Example settings](ftdmcp.example.json) |
+| Spawn and resize a ship, compare copies or use voice | [Designer and voice](docs/USAGE.md) · [Fleet](fleet/DESIGNS.md) |
+| Inspect systems, plan propulsion or commission a ship | [Engineering](docs/ENGINEERING.md) · [Vehicle tuning](docs/VEHICLES.md) |
+| Inspect hull shape, move or reuse components | [Geometry](docs/GEOMETRY.md) · [Assemblies](docs/ASSEMBLIES.md) |
+| Apply edits, undo work, save blueprints or recover a batch | [Live editing](docs/LIVE-EDITING.md) · [Client behavior](docs/CLIENT-RELIABILITY.md) |
+| Test the candidate and configure limits | [RC2 guide](docs/releases/0.8.0.md) · [Example settings](ftdmcp.example.json) |
+
+Notes for earlier versions are in `docs/releases` in the repository. The ZIP has only its own version's notes.
 
 ## Development
 
