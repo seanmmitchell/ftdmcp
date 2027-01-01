@@ -178,6 +178,55 @@ internal static class LiveChecks
         }
     }
 
+    // Every target changes after approval, so nothing is sent and every row is an exception.
+    public static void AllFailed()
+    {
+        const int total=40;
+        var port=new Port();
+        var engine=new LiveEdits(port,new ReceiptStore(null));
+        for (int i=0;i<total;i++) port.Grid[i]="original-"+i;
+        var preview=engine.Execute(new Request { Protocol=LiveEdits.Protocol,Action="preview_edit",ShipId="a",
+            OperationId="failed",Remove=new() { Min=[0,0,0],Max=[0,0,total-1],AllBlocks=true },Detail="auto" });
+        Assert(preview.Ok && preview.Receipt?.Total==total,preview.Message);
+        Pump(engine);
+        for (int i=0;i<total;i++) port.Grid[i]="player replacement";
+        var commit=Commit(preview);
+        commit.EditApproved=true;
+        Assert(engine.Execute(commit).Ok,"apply");
+        for (int i=0;i<total*2;i++) engine.Tick(100);
+
+        Request Poll(string detail,int offset=0,string? revision=null) => new() { Protocol=LiveEdits.Protocol,
+            Action="verify_edit",OperationId="failed",Detail=detail,Offset=offset,ViewRevision=revision };
+        var summary=engine.Execute(Poll("auto"));
+        Assert(port.Sent.Count==0 && port.Grid.Values.All(v=>v=="player replacement"),"a changed target was edited");
+        Assert(summary.Ok && summary.Display is { DetailUsed:"summary",Total:total,ExceptionTotal:total,Returned:3 } &&
+            summary.Display.Reasons.Values.Sum()==total && summary.Receipt!.Steps.Length==3 &&
+            summary.Receipt.Counts is { Count:1 } counts && counts["skipped"]==total,"failed totals "+summary.Message);
+        var report=ClientReliabilityChecks.Report(summary);
+        Assert(report.GetProperty("ok").GetBoolean() && report.GetProperty("status").GetString()=="skipped" &&
+            report.GetProperty("counts").GetProperty("skipped").GetInt32()==total &&
+            report.GetProperty("exceptionTotal").GetInt32()==total,"a successful call hid that every step failed");
+
+        // With no successful rows, both detailed views must return the same complete list.
+        string[] Keys(string detail)
+        {
+            var keys=new List<string>();
+            string? revision=null;
+            for (int? offset=0;offset!=null;)
+            {
+                var page=engine.Execute(Poll(detail,offset.Value,revision));
+                Assert(page.Ok && page.Receipt!.Steps.Length>0 && page.Receipt.Steps.All(s=>s.Status=="skipped") &&
+                    page.Receipt.Counts!["skipped"]==total,detail+" page "+page.Message);
+                keys.AddRange(page.Receipt!.Steps.Select(s=>s.Key));
+                revision=page.Display!.ViewRevision;
+                offset=page.NextOffset;
+            }
+            Assert(keys.Count==total && keys.Distinct().Count()==total,detail+" lost or repeated a failed step");
+            return keys.ToArray();
+        }
+        Assert(Keys("exceptions").SequenceEqual(Keys("full")) && port.Sent.Count==0,"failed views differ or resubmitted work");
+    }
+
     public static void RemovalBatch()
     {
         var port=new Port();
