@@ -12,11 +12,8 @@ internal sealed partial class FleetDirectory
         foreach (var force in ship.GetForce()?.MothershipAndDrone?.AllDrones() ?? Enumerable.Empty<Force>())
         {
             if (force?.C is not { } drone) continue;
-            if (ids.TryGetValue(drone,out var id) && DrivePolicies.TryGetValue(id,out var policy))
-            {
-                policy.ReconcileRestored(drone);
-                if (policy.Pending!=null || policy.Uncertain || policy.Drives.Any(d=>d.Changed)) return Label(drone.GetBlueprintName());
-            }
+            if (ids.TryGetValue(drone,out var id) && DrivePolicies.TryGetValue(id,out var policy) && policy.Unsettled(drone))
+                return Label(drone.GetBlueprintName());
             if (TunedDrone(drone) is { } nested) return nested;
         }
         return null;
@@ -60,7 +57,7 @@ internal sealed partial class FleetDirectory
         if (over<0 && File.Exists(path)) return Reply.Fail("That blueprint already exists. Supply a fresh name.");
         if (adopt && TunedDrone(ship) is { } drone)
             return Reply.Fail("The docked "+drone+" has temporary or unverified drive settings, which this save would make permanent. "+
-                "Undo them, or save that vehicle first and promote its tuning if the player wants to keep it.");
+                "Wait for any adjustment to verify, then undo them, or save that vehicle first and promote its tuning if the player wants to keep it.");
         // FtD saves docked drones with the vehicle. Leaving them out would drop them from the saved design.
         var bp=BlueprintConverter.Convert(ship,adopt);
         if (bp==null || bp.IsSubConstructable() || bp.BLP==null || bp.BLP.Length==0)

@@ -77,6 +77,14 @@ internal sealed class DrivePolicy
         catch (ArgumentException) { return false; } // The entire child grid may be gone.
     }
 
+    // Whether the live drives hold anything other than confirmed original settings.
+    public bool Unsettled(MainConstruct ship)
+    {
+        ReconcileRestored(ship);
+        return Pending!=null || Drives.Any(d=>d.Changed ||
+            Uncertain && (!StillAtTarget(ship,d) || !VehicleExport.Capture(d.Block).SequenceEqual(d.Last)));
+    }
+
     // Only retire records after a reviewed save. A failed lookup alone cannot
     // establish loss: a damaged or moved original may still be in the blueprint.
     public Entry[] ReviewMissing(MainConstruct ship,Request? request)

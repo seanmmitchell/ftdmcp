@@ -107,16 +107,26 @@ internal static partial class VehicleChecks
                 "temporary drone settings became permanent");
             Check(Save(mother,"mother","Mother copy"),"a separate copy leaves docked drones out");
             var entry=Drives(policy)[0]!;
+            // The live drive reads back as empty. If it differs from a settled record, the player changed it.
             Set(entry,"Last",new byte[]{0,0,0,7});
-            Set(entry,"Baseline",Array.Empty<byte>()); // what the live drive now reads back
+            Set(entry,"Baseline",new byte[]{0,0,0,7});
+            Check(Save(mother,"mother",null) && File.Exists(At("Mother")),"the player's own drone change blocked saving");
+            // The same difference in an unverified record stops the save.
             Set(policy,"Uncertain",true);
             Check(!Save(mother,"mother",null),"unverified drone settings became permanent");
-            Set(policy,"Uncertain",false);
+            // Once undone, the live settings match the record and nothing is left to settle.
+            Set(entry,"Last",Array.Empty<byte>());
+            Set(entry,"Baseline",Array.Empty<byte>());
+            Check(Save(mother,"mother",null),"undone drone still blocks saving");
             Set(policy,"Pending","pending");
             Check(!Save(mother,"mother",null),"saved a drone during an adjustment");
             Set(policy,"Pending",null);
+            Set(policy,"Uncertain",false);
             Set(entry,"Last",new byte[]{0,0,0,7});
-            Check(Save(mother,"mother",null) && File.Exists(At("Mother")),"restored drone still blocks saving");
+            Check(Save(mother,"mother",null),"restored drone still blocks saving");
+            Set(policy,"Uncertain",true);
+            Call("LoseDrive",drone,Field(entry,"Block")!,true);
+            Check(!Save(mother,"mother",null),"a lost unverified drone drive was ignored");
         }
         finally
         {
