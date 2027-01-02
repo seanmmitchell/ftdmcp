@@ -29,6 +29,8 @@ The standard helm accepts two native input modes. The air mode allows full-axis 
 
 An initial manoeuvre change includes an altitude envelope. Review the proposed limits for the map and vehicle. In particular, the submarine profile starts with a 5–50 m submerged band and 5 m terrain clearance. Hydrofoils start with hover allowed. Repeating a profile retains existing manoeuvre tuning. AI overrides use string values from `inspect_ai`. A new AI routine changes the ship's installed packages and needs a reviewed preview. Movement and combat behaviour remain as configured unless included in `settings`. Use `inspect_ai` with a mainframe cell to select another installed routine by ID or create a supported manoeuvre or circle behaviour.
 
+If the installed AI routines change after preview, inspect the mainframe again and review a new preview. An approved switch to an existing routine cannot authorize installing a missing package.
+
 Optional `targetFreeboard` proposes overrides on unlocked general-purpose PIDs surveyed on the main grid, limited to existing sea-level or wave-height inputs paired with vertical propulsion, air-pump fraction or hydrofoil-angle outputs. It converts the desired height of the deck's top face to centre-of-mass height for an upright ship. A local deck layer at zero with the mass centre at −3.5 m and 1.2 m target gives −2.8 m. Explicitly review each PID before applying. This preserves gains, input references and output signs. Check actuator authority, waves and the resulting motion with `commission_ship`.
 
 ## Match propulsion to engine power

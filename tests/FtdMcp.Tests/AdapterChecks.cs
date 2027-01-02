@@ -44,6 +44,7 @@ internal static class AdapterChecks
             CheckFleet(native,adapter.Assembly);
             CheckRemoval(native,adapter.Assembly);
             CheckDesignEdits(native,adapter.Assembly);
+            CheckRoutineBinding(native,adapter);
             CheckNativeGroups(native,adapter);
             CheckSpreadGroups(native,adapter);
             CheckGroupSettlement(unity,native,adapter);
@@ -130,6 +131,32 @@ internal static class AdapterChecks
         try { Roots("""{"Min":[1,0,0],"Max":[3,0,0],"AllBlocks":true}"""); }
         catch(TargetInvocationException e) when (e.InnerException is ArgumentException a && a.Message.Contains("cuts through")) { return; }
         throw new Exception("Allowed a partial footprint.");
+    }
+
+    private static void CheckRoutineBinding(Assembly native,Type editor)
+    {
+        var fixture=native.GetType("RemovalFixture",true)!;
+        var engine=Activator.CreateInstance(editor)!;
+        var freeze=editor.GetMethod("FreezeBlock",BindingFlags.NonPublic|BindingFlags.Instance)!;
+        var opType=editor.Assembly.GetType("FtdMcp.Core.EditOp",true)!;
+        // Remove the routine, reuse its ID for a different type, or replace its ID.
+        foreach(uint replacement in new uint[]{0,12,13})
+        {
+            var ship=fixture.GetMethod("WithRoutines")!.Invoke(null,null)!;
+            var op=System.Text.Json.JsonSerializer.Deserialize(
+                """{"Action":"configure","Cell":[0,0,0],"Settings":{"manoeuvre":"ship"}}""",opType)!;
+            var key="plan/switch";
+            var expected=freeze.Invoke(engine,[ship,op]) ?? throw new Exception("Mainframe missing.");
+            opType.GetProperty("ExpectedBlock")!.SetValue(op,expected);
+            object Run(string method)=>editor.GetMethod(method)!.Invoke(engine,[ship,op,key,0d])!;
+            var step=Run("Check");
+            string Status(object s)=>(string)s.GetType().GetProperty("Status")!.GetValue(s)!;
+            if (Status(step)!="ready" || !(bool)step.GetType().GetProperty("Reversible")!.GetValue(step)!)
+                throw new Exception("Expected a reversible routine switch.");
+            fixture.GetMethod("ChangeInactive")!.Invoke(null,[ship,replacement]);
+            if (Status(Run("Check"))!="invalid" || Status(Run("Submit"))!="invalid")
+                throw new Exception("Changed inactive routine was accepted under the original preview.");
+        }
     }
 
     private static void CheckDesignEdits(Assembly native,Assembly mod)
