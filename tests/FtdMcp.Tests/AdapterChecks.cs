@@ -17,8 +17,9 @@ internal static class AdapterChecks
             const string fields="""
                 namespace UnityEngine
                 {
-                    public struct Vector3
+                    public struct Vector3 : System.IEquatable<Vector3>
                     {
+                        public bool Equals(Vector3 other)=>x==other.x && y==other.y && z==other.z;
                         public float x,y,z;
                         public Vector3(float a,float b,float c) { x=a; y=b; z=c; }
                         public float sqrMagnitude=>0f;

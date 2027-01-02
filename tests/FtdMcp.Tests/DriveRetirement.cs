@@ -33,14 +33,17 @@ internal static partial class VehicleChecks
         var two=Field(drives[2]!,"Block");
         var prepare=mod.GetType("FtdMcp.Mod.VehicleExport",true)!.GetMethod("Prepare")!;
         var copy=Call("DriveCopy")!;
-        object Prepare(string? revision=null,bool promote=false,bool confirm=true)
+        object Request(string? revision,bool promote,bool confirm)
         {
             var request=New("Core.Request");
+            request.GetType().GetProperty("ShipId")!.SetValue(request,"test");
             request.GetType().GetProperty("ConfirmSave")!.SetValue(request,confirm);
             request.GetType().GetProperty("PromoteTuning")!.SetValue(request,promote);
             request.GetType().GetProperty("TuningRevision")!.SetValue(request,revision);
-            return prepare.Invoke(null,[ship,copy,policy,request])!;
+            return request;
         }
+        object Prepare(string? revision=null,bool promote=false,bool confirm=true) =>
+            prepare.Invoke(null,[ship,copy,policy,Request(revision,promote,confirm)])!;
         string Refused(string? revision=null,bool promote=false,bool confirm=true)
         {
             try { Prepare(revision,promote,confirm); }
@@ -52,6 +55,7 @@ internal static partial class VehicleChecks
         Call("LoseDrive",ship,two,false);
         Check(Refused().Contains("still on the ship") && Revision()==start,"damaged drive offered for retirement");
         Call("LoseDrive",ship,two,true);
+        Call("Large",ship);
         Set(policy,"Pending","pending");
         Check(Refused().Contains("Wait") && Revision()==start,"pending export");
         Set(policy,"Pending",null);
@@ -66,11 +70,37 @@ internal static partial class VehicleChecks
         var replacement=Call("Drive",ship,1)!;
         Check(Refused(first).Contains("main [1,0,0]") && first!=Revision(),"stale retirement accepted");
         string reviewed=Revision();
-        var retiring=Prepare(reviewed);
+        Prepare(reviewed);
         Check(drives.Count==3 && Count()==3 && Revision()==reviewed,"records retired before file readback");
         Check(((byte[])Field(copy,"BlockData")).SequenceEqual(new byte[]{0,0,0,42}),
             "surviving baseline lost or applied to a replacement");
-        policy.GetType().GetMethod("CommitRetirement")!.Invoke(policy,[retiring]);
+        var directory=New("Mod.FleetDirectory");
+        var policies=directory.GetType().GetField("DrivePolicies",BindingFlags.Instance|BindingFlags.NonPublic)!;
+        ((System.Collections.IDictionary)policies.GetValue(directory)!).Add("test",policy);
+        bool Save(string name,int corruptAt)
+        {
+            helpers.GetField("Reads")!.SetValue(null,0);
+            helpers.GetField("CorruptAt")!.SetValue(null,corruptAt);
+            var result=directory.GetType().GetMethod("Save")!.Invoke(directory,
+                [ship,name,Request(reviewed,false,true)])!;
+            return (bool)result.GetType().GetProperty("Ok")!.GetValue(result)!;
+        }
+        var folder=Directory.CreateTempSubdirectory("ftdmcp-save-");
+        try
+        {
+            helpers.GetField("Folder")!.SetValue(null,folder.FullName);
+            Check(!Save("Stage",1) && !folder.EnumerateFiles().Any() && drives.Count==3 &&
+                Revision()==reviewed,"staging failure retired records or published a file");
+            Check(!Save("Final",2) && File.Exists(Path.Combine(folder.FullName,"Final.blueprint")) &&
+                drives.Count==3 && Revision()==reviewed,"final readback failure retired records");
+            Check(Save("Success",0) && File.ReadAllBytes(Path.Combine(folder.FullName,"Success.blueprint"))
+                .SequenceEqual(new byte[]{0,0,0,42}),"verified export did not save the surviving baseline");
+        }
+        finally
+        {
+            helpers.GetField("Folder")!.SetValue(null,null);
+            folder.Delete(true);
+        }
         Check(drives.Count==1 && drives[0]==survivor && Count()==1 && Revision()!=reviewed &&
             Field(survivor,"Block")!=replacement,"retired the wrong drives");
         Refused(reviewed);

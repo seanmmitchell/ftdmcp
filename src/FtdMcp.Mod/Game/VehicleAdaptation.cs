@@ -85,7 +85,12 @@ internal sealed class DrivePolicy
         if (lost.Length!=0)
         {
             var originals=new HashSet<Block>(lost.Select(d=>d.Block));
-            if (VesselInspector.SurveyBlocks(ship).Any(originals.Contains))
+            // Export already visits the whole vehicle. A capped inspection cannot
+            // prove absence, so check the native lists directly without copying them.
+            bool Present(AllConstruct grid) => grid.AllBasicsRestricted.AliveAndDead.Blocks
+                .Any(b=>b!=null && !b.IsDeleted && originals.Contains(b));
+            if (Present(ship) || ship.AllBasicsRestricted.AllSubconstructsBelowUs
+                .Any(child=>child!=null && !child.Destroyed && Present(child)))
                 throw new ArgumentException("An original drive is still on the ship. Repair or restore it before saving.");
         }
         if (!lost.SequenceEqual(missing))

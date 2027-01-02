@@ -414,31 +414,44 @@ namespace BrilliantSkies.Core.Widgets
 }
 namespace BrilliantSkies.Core.Constants
 {
-    public class Get { public static Get ProfilePaths; public string ConstructsDir() => ""; }
+    public class Get { public static Get ProfilePaths=new(); public string ConstructsDir() => DriveFixture.Folder; }
 }
 namespace BrilliantSkies.Core.FilesAndFolders
 {
     public class BaseFolder<T>
     {
         public bool IsReadOnly;
-        public T CreateFile(string name) => default;
+        public T CreateFile(string name) => (T)(object)new Assets.Scripts.Persistence.BlueprintFile(name);
         public System.Collections.Generic.IEnumerable<T> GetFiles(bool asyncLoad) => default;
         public System.Collections.Generic.IEnumerable<BaseFolder<T>> GetFolders() => default;
     }
 }
 namespace Assets.Scripts
 {
-    public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones) => default; }
+    public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones) => DriveFixture.DriveCopy(); }
 }
 namespace Assets.Scripts.Persistence
 {
     public static class GameFolders
     {
-        public static BrilliantSkies.Core.FilesAndFolders.BaseFolder<BlueprintFile> GetPlayerBlueprintFolderOnly() => default;
+        public static BrilliantSkies.Core.FilesAndFolders.BaseFolder<BlueprintFile> GetPlayerBlueprintFolderOnly() => new();
     }
-    public class BlueprintFileModelHelp { public static BlueprintFileModel GenerateBlueprintFileModel(Blueprint bp,string n)=>default; }
-    public class BlueprintFileModel { public int SavedTotalBlockCount; }
-    public class Source { public bool SaveData(BlueprintFileModel m,int f,int p)=>false; public void Refresh() {} }
+    public class BlueprintFileModelHelp
+    {
+        public static BlueprintFileModel GenerateBlueprintFileModel(Blueprint bp,string n)=>new(){Data=bp.BlockData};
+    }
+    public class BlueprintFileModel { public int SavedTotalBlockCount; public byte[] Data; }
+    public class Source
+    {
+        public string Path;
+        public bool SaveData(BlueprintFileModel m,int f,int p)
+        {
+            using var stream=System.IO.File.Open(Path,System.IO.FileMode.CreateNew);
+            stream.Write(m.Data,0,m.Data.Length);
+            return true;
+        }
+        public void Refresh() {}
+    }
     public class BlueprintFile
     {
         public Source FileSource;
@@ -446,8 +459,18 @@ namespace Assets.Scripts.Persistence
         public string Name;
         public int BlockCount;
         public int GetAlternativeSourceId() => -1;
-        public string TempGetFilePath() => "";
-        public Blueprint Load(bool imposeName) => default;
+        public BlueprintFile(string name)
+        {
+            FileSource=new Source {Path=System.IO.Path.Combine(DriveFixture.Folder,name+".blueprint")};
+        }
+        public string TempGetFilePath() => FileSource.Path;
+        public Blueprint Load(bool imposeName)
+        {
+            var bp=DriveFixture.DriveCopy();
+            bp.BlockData=++DriveFixture.Reads==DriveFixture.CorruptAt ? new byte[]{99} :
+                System.IO.File.ReadAllBytes(FileSource.Path);
+            return bp;
+        }
     }
 }
 namespace Newtonsoft.Json
@@ -940,9 +963,19 @@ public class Block
 }
 public static class DriveFixture
 {
+    // The offline save test supplies a unique temporary folder and can corrupt
+    // either readback while leaving the reported block count unchanged.
+    public static string Folder;
+    public static int Reads,CorruptAt;
+    public static void Large(MainConstruct ship)
+    {
+        var list=ship.AllBasicsRestricted.AliveAndDead.Blocks;
+        var filler=new Block();
+        while (list.Count<=200000) list.Add(filler);
+    }
     public static MainConstruct Drives()
     {
-        var ship=new MainConstruct { IsMain=true,AllSubConstructsPerIndex=new() };
+        var ship=new MainConstruct { IsMain=true,AllSubConstructsPerIndex=new(),CreatorDetails=new(){IsMine=true} };
         ship.AllBasicsRestricted=new Basics { AllSubconstructsBelowUs=new(), AliveAndDead=new(){Blocks=new()} };
         return ship;
     }

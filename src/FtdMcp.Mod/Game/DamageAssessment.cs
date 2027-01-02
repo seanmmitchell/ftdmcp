@@ -33,7 +33,7 @@ internal sealed partial class VesselInspector
             if (d.Entries.TryGetValue(new Vector3i(op.Cell[0],op.Cell[1],op.Cell[2]),out var original)) original.Edited=true;
     }
 
-    internal static IEnumerable<Block> SurveyBlocks(MainConstruct ship,AllConstruct? focus=null)
+    private static IEnumerable<Block> SurveyBlocks(MainConstruct ship,AllConstruct? focus=null)
     {
         var grids=focus!=null ? new[]{focus} : new[]{(AllConstruct)ship}.Concat(
             ship.AllBasicsRestricted.AllSubconstructsBelowUs.Where(c=>c!=null && !c.Destroyed).Cast<AllConstruct>()).ToArray();
