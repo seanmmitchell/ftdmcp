@@ -118,7 +118,8 @@ public sealed partial class LiveEdits(ILivePort port, ReceiptStore journal, Func
         journal.Flush();
         drafts.Clear();
         grants.Clear();
-        jobs.Clear();
+        // Actor changes can reset this session without resetting the native editor.
+        foreach (var job in jobs.Values.ToArray()) Release(job);
         actor = "";
     }
 
