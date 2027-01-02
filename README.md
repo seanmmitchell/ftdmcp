@@ -24,7 +24,34 @@ Type `build a new sleek cruiser`, `make it wider`, `inspect`, then `build it`. T
 
 ## Build and install on Windows
 
-**Using a release ZIP?** Download the Windows ZIP and its `.sha256` file from [Releases](https://github.com/seanmmitchell/ftdmcp/releases). Compare the hash with `Get-FileHash .\FtdMcp-0.8.0-rc2-win-x64.zip` using the filename for your version. Extract into a fresh writable folder. Follow steps 1, 3 and 4 below. The first install compiles the mod locally using the bundled compiler and your own game files. No separate SDK is needed for that route.
+### Quick install from GitHub
+
+Use 64-bit Windows, PowerShell 5.1 or newer and a current [GitHub CLI](https://cli.github.com/) with `gh release verify-asset`. Run `gh auth login` if needed. Launch From the Depths once, then close it. Choose an **Immutable** [release](https://github.com/seanmmitchell/ftdmcp/releases) that lists `Install.ps1` and `ftdmcp.exe`. Earlier ZIP-only builds cannot use this installer.
+
+From a fresh folder, replace the example tag with your chosen release. Verify the script before running it.
+
+```powershell
+$repo = 'github.com/seanmmitchell/ftdmcp'
+$tag = 'v0.8.0-rc2'
+& {
+    $ErrorActionPreference = 'Stop'
+    gh release download $tag --repo $repo --pattern Install.ps1
+    if ($LASTEXITCODE) { throw 'Installer download failed' }
+    gh release verify-asset $tag .\Install.ps1 --repo $repo
+    if ($LASTEXITCODE) { throw 'Installer verification failed' }
+    .\Install.ps1 -Tag $tag
+}
+```
+
+From a trusted checkout you can run `.\Install.ps1` directly for the latest stable release. Candidates require an explicit `-Tag`. Add `-CompanionOnly` to skip the game entirely or `-InstallRoot 'D:\Tools\FtD'` to choose a different parent folder.
+
+The script downloads just the self-contained EXE, checks its SHA-256 and verifies GitHub's signed release attestation before execution. This verifies the GitHub release, without a Windows Authenticode certificate. It skips the SDK build and ZIP extraction. The ZIP is smaller to download. Repeat installs recheck the cached EXE and compile a fresh mod against your game files. The installer backs up the previous mod under `FtdMcpBackups`.
+
+Use the printed path (by default `%LOCALAPPDATA%\Programs\FtdMcp\<tag>\ftdmcp.exe`) for your MCP client. Open that folder to run `.\ftdmcp.exe --demo` or `.\ftdmcp.exe --voice --speak`. Upgrading keeps older versions in separate folders. Update the client path, restart the game and reconnect the client. To roll back, rerun the installer with the older tag and switch the client back too.
+
+### Portable ZIP or source build
+
+Download the Windows ZIP and its `.sha256` file from [Releases](https://github.com/seanmmitchell/ftdmcp/releases). Compare the hash with `Get-FileHash .\FtdMcp-0.8.0-rc2-win-x64.zip` using the filename for your version. For immutable releases, also run `gh release verify-asset $tag .\FtdMcp-0.8.0-rc2-win-x64.zip --repo $repo` with the matching tag and file. Extract into a fresh writable folder. Follow steps 1, 3 and 4 below. The ZIP includes launchers and guides and needs no separate SDK.
 
 1. Install From the Depths through Steam and launch it once to create your player folder. Close the game and any running voice companion.
 2. From a source checkout, run the following in PowerShell. The build script looks for the game in your Steam libraries. It compiles against your local game files and leaves your installation untouched.
@@ -68,7 +95,7 @@ For a local HTTP client, run `.\ftdmcp.exe mcp --http` and connect to `http://12
 
 ### Share one MCP host across chats
 
-For one connection, plain `mcp` avoids the extra relay. The portable executable keeps its embedded assemblies uncompressed so Windows can share mapped pages across processes. The extracted file takes more disk space. The download stays zipped.
+For one connection, plain `mcp` avoids the extra relay. The executable keeps its embedded assemblies uncompressed so Windows can share mapped pages across processes. The portable ZIP compresses them for download.
 
 When several chats run the same companion, append `--shared` to the stdio arguments. For Codex, use this command from the new build folder and reconnect the client.
 

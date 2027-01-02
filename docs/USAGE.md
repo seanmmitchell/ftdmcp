@@ -10,8 +10,8 @@ In chat, edits go to the ship you are building. Outside build mode they go to th
 
 ## First launch
 
-1. Save your work and close the game when ready. Quit any earlier voice companion. Follow the [setup instructions](../README.md) and run **Install-Mod.cmd** from the build folder. The installer refuses to update a running game, verifies the mod identity and backs up the previous three files under `FtdMcpBackups` in the player folder. It leaves the vehicle library alone.
-2. Start Neter Designer. Look across open water outside build mode, with room for the largest hull. Start **Start-Voice.cmd** once and wait for **Voice ready**.
+1. Save your work and close the game when ready. Quit any earlier voice companion. Follow the [setup instructions](../README.md) for **Install.ps1** or run **Install-Mod.cmd** from the build folder. The installer refuses to update a running game, verifies the mod identity and backs up the previous three files under `FtdMcpBackups` in the player folder. It leaves the vehicle library alone.
+2. Start Neter Designer. Look across open water outside build mode, with room for the largest hull. Run `.\ftdmcp.exe --voice --speak` from the companion folder or start **Start-Voice.cmd** from the portable ZIP. Wait for **Voice ready**.
 3. Hold **F8**, pause briefly, say **“Build two sleek frigates”** and release. Check the two preview positions. Say **“Make ship two longer”** for a 67 m variant alongside the 57 m original. Say **“Cancel”** to start over, or **“Build it”** to submit both ships. You can issue another request after each group.
 4. For a single hull try **“Build a new sleek cruiser”**. You can say **“Make it longer”**, **“Make it shorter”**, **“Make it wider”** or **“Make it narrower”** before spawning. Each change adjusts length by 10 m or beam by 2 m.
 5. Press **B** on the ship to edit it. Save your work in Designer or use `save_blueprint`. Later saves go [over the same design](LIVE-EDITING.md#save-the-current-design). A later request for the same preset starts fresh.

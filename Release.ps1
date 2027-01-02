@@ -1,7 +1,7 @@
 #Requires -Version 7.3
 <#
 .SYNOPSIS
-Build a portable ZIP, test the extracted companion and emit a SHA-256 file.
+Test the extracted Windows companion and stage the release assets with SHA-256 files.
 This script never installs a mod, creates a tag or publishes a release.
 #>
 [CmdletBinding()]
@@ -58,8 +58,13 @@ try {
     }
     ./Test.ps1 -Executable (Join-Path $unpacked 'ftdmcp.exe') -Speech:$Speech -GamePath $GamePath
     $dist = New-Item -ItemType Directory -Path (Join-Path $root 'dist')
-    $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    [IO.File]::WriteAllText((Join-Path $dist.FullName "$name.sha256"), "$hash  $name`n")
     [IO.File]::Move($zip, (Join-Path $dist.FullName $name))
-    Write-Host "Verified $name ($($allowed.Count) files) in $dist"
+    Copy-Item -LiteralPath (Join-Path $unpacked 'ftdmcp.exe'), 'Install.ps1', 'LICENSE' -Destination $dist.FullName
+    foreach ($asset in @($name, 'ftdmcp.exe', 'Install.ps1', 'LICENSE')) {
+        $path = Join-Path $dist.FullName $asset
+        $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+        [IO.File]::WriteAllText("$path.sha256", "$hash  $asset`n")
+    }
+    ./tests/Test-Install.ps1 -Dist $dist.FullName -Tag "v$version"
+    Write-Host "Verified $name ($($allowed.Count) files) and standalone installer in $dist"
 } finally { Pop-Location }

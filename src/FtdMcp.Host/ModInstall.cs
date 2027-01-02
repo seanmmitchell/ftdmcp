@@ -18,7 +18,7 @@ public static class ModInstall
         Install(source, player, () => Process.GetProcessesByName("From_The_Depths").Length != 0,
             prepare: () => ModPack.Pack(null, source));
         Console.WriteLine("Installed in " + Path.Combine(player, "Mods", "FtdMcp"));
-        Console.WriteLine("Start Designer and run Start-Voice.cmd once. Quit any previous listener first.");
+        Console.WriteLine("Start Designer. For voice, quit any previous listener and run .\\ftdmcp.exe --voice --speak from the companion folder.");
     }
 
     private static void VerifyPackage(string directory)
