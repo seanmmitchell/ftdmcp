@@ -136,13 +136,19 @@ public sealed partial class LiveEdits
                 port.Denied(b.Ship)==null && port is IRecoveryPort recovery)
             {
                 var issue=v.Message;
-                var intent=b.Ops[i].Settings==null?"automatic drive setup":
-                    string.Join(", ",b.Ops[i].Settings!.Select(p=>p.Key+"="+p.Value));
-                try { v=recovery.Recover(b.Ship,b.Ops[i],b.StepId(i),v)??v; }
-                catch (Exception e) { v=new EditStep { Status="unknown",Message="Recovery uncertain. "+e.Message }; }
-                v.ReportCursor=Stamp();
-                v.Recovery="Requested "+intent+". Initial result: "+issue+". Recovery: "+v.Message;
-                if (v.Cost==0) v.Cost=prior.Cost;
+                EditStep? result;
+                try { result=recovery.Recover(b.Ship,b.Ops[i],b.StepId(i),v); }
+                catch (Exception e) { result=new EditStep { Status="unknown",Message="Recovery uncertain. "+e.Message }; }
+                // A null result means the adapter declined the retry.
+                if (result!=null)
+                {
+                    var intent=b.Ops[i].Settings==null?"automatic drive setup":
+                        string.Join(", ",b.Ops[i].Settings!.Select(p=>p.Key+"="+p.Value));
+                    v=result;
+                    v.ReportCursor=Stamp();
+                    v.Recovery="Requested "+intent+". Initial result: "+issue+". Recovery: "+v.Message;
+                    if (v.Cost==0) v.Cost=prior.Cost;
+                }
             }
             if (v.Status!="pending")
             {
