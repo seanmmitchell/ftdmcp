@@ -52,6 +52,7 @@ internal static partial class PlanChecks
         public int Changed=-1;
         public int Irreversible=-1;
         public bool Recoverable;
+        public bool DeclineRecovery,ThrowOnRecovery;
         public readonly List<int> Applied=new();
         public readonly HashSet<string> Reversed=new();
         public string? BlockUndo;
@@ -111,6 +112,8 @@ internal static partial class PlanChecks
         public EditStep? Recover(string ship,EditOp op,string key,EditStep previous)
         {
             Retries++;
+            if (DeclineRecovery) return null;
+            if (ThrowOnRecovery) throw new InvalidOperationException("adapter failed");
             return new(){Status="pending",Message="corrected power"};
         }
     }
@@ -810,6 +813,25 @@ internal static partial class PlanChecks
     }
     public static void Repair()
     {
+        foreach (bool throws in new[]{false,true})
+        {
+            var adapter=new TestPort { Recoverable=true,DeclineRecovery=!throws,ThrowOnRecovery=throws };
+            var live=new LiveEdits(adapter,new ReceiptStore(null));
+            var request=R("preview_edit","alloy");
+            request.Operations=[new(){Action="place",Block="Alloy",Cell=[0,0,0]}];
+            Apply(live,live.Execute(request));
+            for(int i=0;i<4;i++) live.Tick(100);
+            var receipt=live.Execute(R("verify_edit","alloy")).Receipt!;
+            var report=live.Execute(R("edit_status","events"));
+            Must(adapter.Sent==1 && adapter.Retries==1,"repeated recovery");
+            if (throws)
+                Must(receipt is { Status:"unknown", Recoveries:1 } &&
+                    report.Reports!.Single().Details.Contains("adapter failed"),"missing recovery failure");
+            else
+                Must(receipt is { Status:"partial", Recoveries:0 } &&
+                    receipt.Steps.Single() is { Recovery:null,ReportCursor:null,Message:"readback" } &&
+                    report.Reports?.Length==0 && report.Cursor==0,"declined recovery reported as an attempt");
+        }
         var port=new TestPort {Recoverable=true};
         var store=new ReceiptStore(null);
         var e=new LiveEdits(port,store);
