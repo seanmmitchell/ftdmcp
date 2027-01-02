@@ -25,7 +25,7 @@ internal static class AdapterChecks
                         public float sqrMagnitude=>0f;
                         public static Vector3 zero=>default;
                     }
-                    public static class Time { public static int frameCount {get;set;} public static float time=>0; }
+                    public static class Time { public static int frameCount {get;set;} public static float time {get;set;} }
                     public struct Quaternion {}
                     public struct Color {}
                     public class Transform {}
@@ -42,7 +42,7 @@ internal static class AdapterChecks
             var native=context.LoadFromStream(new MemoryStream(fixture));
             var adapter=context.LoadFromStream(new MemoryStream(mod)).GetType("FtdMcp.Mod.NativeEditor",true)!;
             StartupChecks.PackedMod(adapter.Assembly);
-            CheckFleet(native,adapter.Assembly);
+            CheckFleet(unity,native,adapter.Assembly);
             CheckRemoval(native,adapter.Assembly);
             CheckDesignEdits(native,adapter.Assembly);
             CheckRoutineBinding(native,adapter);
@@ -414,7 +414,51 @@ internal static class AdapterChecks
         if (Read(released,"Status")!="unknown") throw new Exception("Expired group records retained.");
     }
 
-    private static void CheckFleet(Assembly native,Assembly mod)
+    private static void CheckAdaptiveTurns(Assembly unity,Assembly mod,object directory,object ship,object id)
+    {
+        var clock=unity.GetType("UnityEngine.Time")!.GetProperty("time")!;
+        var heading=ship.GetType().GetField("Yaw")!;
+        var sample=directory.GetType().GetMethod("Sample")!;
+        var policies=(System.Collections.IDictionary)directory.GetType()
+            .GetField("DrivePolicies",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(directory)!;
+        var type=mod.GetType("FtdMcp.Mod.DrivePolicy",true)!;
+        var policy=Activator.CreateInstance(type)!;
+        var plan=System.Text.Json.JsonSerializer.Deserialize(
+            """{"MaxYawAssist":0.5,"TargetTurnRate":3,"SampleSeconds":60}""",type.GetField("Plan")!.FieldType)!;
+        type.GetField("Plan")!.SetValue(policy,plan);
+        type.GetField("Active")!.SetValue(policy,true);
+        policies.Add(id,policy);
+        float now=0, degrees=350;
+        type.GetMethod("ObserveHeading")!.Invoke(policy,[now,(double)degrees]);
+        void Window(float rate,int seconds,double expected,bool turning=true)
+        {
+            for (int step=0;step<seconds*4;step++)
+            {
+                now+=.25f;
+                degrees=(degrees+rate*.25f+360)%360;
+                clock.SetValue(null,now);
+                heading.SetValue(ship,degrees);
+                sample.Invoke(directory,null);
+            }
+            var yaw=(double)type.GetMethod("YawAssist")!.Invoke(policy,[now,(double)degrees,turning])!;
+            if (!(Math.Abs(yaw-expected)<1e-6))
+                throw new Exception($"Adaptive yaw for {rate} deg/s over {seconds}s was {yaw}, expected {expected}.");
+        }
+        Window(6,60,.25);
+        Window(-6,60,.25);
+        Window(4,60,.375);
+        Window(-12,120,.125);
+        Window(0,60,.5);
+        Window(6,60,-1,false);
+        now+=1;
+        Window(6,60,-1);
+        Window(6,60,.25);
+        plan.GetType().GetProperty("TargetTurnRate")!.SetValue(plan,null);
+        Window(6,60,.5,false);
+        clock.SetValue(null,0f);
+    }
+
+    private static void CheckFleet(Assembly unity,Assembly native,Assembly mod)
     {
         var manager=native.GetType("ForceManager",true)!;
         var ship=manager.GetMethod("NewShip")!.Invoke(null,null)!;
@@ -431,6 +475,7 @@ internal static class AdapterChecks
         var first=Call("IdFor",ship)!;
         if (!ReferenceEquals(Call("Resolve",first),ship) || !Equals(Call("IdFor",ship),first))
             throw new Exception("Failed to reuse an active ship ID.");
+        CheckAdaptiveTurns(unity,mod,directory,ship,first);
         manager.GetMethod("Rebind")!.Invoke(null,[ship]);
         Stale(first);
         var next=Call("IdFor",ship)!;

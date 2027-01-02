@@ -104,7 +104,9 @@ Include this field alongside nonempty `operations` in a local `preview_edit`. Us
 }
 ```
 
-After verification, the mod may keep executing that approved policy while disconnected. It samples the load and geometry twice before responding to a change and adjusts up to eight drives per batch. Power fractions are relative to the verified baseline. Optional turn rate is in degrees per second and requires yaw permission. Differential yaw targets eligible manual axial drives. The policy pauses on replacement or conflicting configuration changes. Review `TuningState` and its latest operation ID.
+After verification, the mod may keep executing that approved policy while disconnected. It samples the load and geometry twice before responding to a change and adjusts up to eight drives per batch. Power fractions are relative to the verified baseline. The policy pauses on replacement or conflicting configuration changes. Review `TuningState` and its latest operation ID.
+
+The optional turn rate is in degrees per second and requires yaw permission. Differential yaw targets eligible manual axial drives. The mod samples heading every quarter simulation second and sums signed turns between tuning decisions, so complete revolutions count and opposite turns offset each other. With a turn target, it leaves yaw unchanged when steering is idle or a sampling gap reaches one second.
 
 During the session, `save_blueprint` uses a detached copy with the baseline settings. To retain temporary adjustments explicitly pass `promoteTuning: true` and the matching `tuningRevision` from `TuningState.Revision`. Promotion stops the policy. Saving through the game UI bypasses the mod and can capture temporary settings.
 
