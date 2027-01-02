@@ -19,10 +19,8 @@ internal sealed partial class FleetDirectory
 
     private readonly Dictionary<MainConstruct,(ShipTrial trial,float until)> trials = new();
     private float nextSample;
-    // New ships from a preset or a live copy. Their name can match a design they did not come from.
-    private readonly HashSet<MainConstruct> unsaved = new();
 
-    public void Reset() { ids.Clear(); byId.Clear(); identities.Clear(); files.Clear(); trials.Clear(); briefs.Clear(); DrivePolicies.Clear(); unsaved.Clear(); nextSample = 0; }
+    public void Reset() { ids.Clear(); byId.Clear(); identities.Clear(); files.Clear(); trials.Clear(); briefs.Clear(); DrivePolicies.Clear(); unsaved.Clear(); expected.Clear(); writers.Clear(); nextSample = 0; }
 
     // Only recently inspected team ships are sampled. Never block an MCP call while waiting for motion.
     public void Sample()
@@ -73,7 +71,6 @@ internal sealed partial class FleetDirectory
         }
         identities.Remove(ship);
         trials.Remove(ship);
-        unsaved.Remove(ship);
     }
 
     private void Refresh()
@@ -91,8 +88,10 @@ internal sealed partial class FleetDirectory
                 // A native object can remain reachable while its force, team or network binding changes.
                 // A stale handle must not silently follow that change, even if the ship name is identical.
                 var stamp = (force.Id.Id, c.Team.Id, NetworkId(c));
-                if (!identities.TryGetValue(c, out var previous) || previous != stamp)
+                bool known = identities.TryGetValue(c, out var previous);
+                if (!known || previous != stamp)
                 {
+                    if (!known) Arrived(c);
                     Forget(c);
                     string id=Guid.NewGuid().ToString("N");
                     ids[c] = id;
@@ -103,6 +102,8 @@ internal sealed partial class FleetDirectory
         }
         foreach (var removed in ids.Keys.Where(c => !live.Contains(c)).ToArray())
             Forget(removed);
+        // A hosted ship gets a new binding once its network identity arrives. Keep its origin until it is gone.
+        foreach (var gone in unsaved.Keys.Where(c => c == null || c.Destroyed).ToArray()) unsaved.Remove(gone);
     }
 
     internal MainConstruct Resolve(string shipId)
@@ -128,14 +129,12 @@ internal sealed partial class FleetDirectory
         Refresh();
         var before = new HashSet<MainConstruct>(ids.Keys);
         var result = yard.Spawn(draft);
+        if (result.Ok || result.Consumed) Expect(draft);
         if (!result.Ok) return result;
         try
         {
             Refresh();
-            var spawnedShips = ids.Keys.Where(c => !before.Contains(c)).ToArray();
-            foreach (var c in spawnedShips)
-                if (!draft.Members.Any(m => m.FromFile && m.Design.Name == c.GetBlueprintName())) unsaved.Add(c);
-            result.Ships = spawnedShips.Take(draft.Members.Count).Select(c => Read(c,null)).ToArray();
+            result.Ships = ids.Keys.Where(c => !before.Contains(c)).Take(draft.Members.Count).Select(c => Read(c,null)).ToArray();
             foreach (var reading in result.Ships)
                 if (byId.TryGetValue(reading.ShipId,out var spawned)) reading.Advice=VesselInspector.StartupReport(spawned);
         }
@@ -176,9 +175,9 @@ internal sealed partial class FleetDirectory
 
     // In build mode, the ship being built. Otherwise ask FtD for the ship in view or the closest one,
     // as its own save screen does.
-    private CurrentShip? InFront(MainConstruct? building,MainConstruct? near)
+    private CurrentShip? InFront(MainConstruct? building)
     {
-        var ship = building ?? near;
+        var ship = building ?? Near();
         if (ship == null || !ids.TryGetValue(ship,out var id)) return null;
         return new CurrentShip { ShipId = id, Name = Label(ship.GetBlueprintName()), Reason = building != null
             ? "In build mode" : $"In view or closest, {Vector3.Distance(Camera.main.transform.position,ship.SafePosition):0} m away" };
@@ -205,7 +204,7 @@ internal sealed partial class FleetDirectory
         if (r.Action == "ships")
         {
             var page = ShipReading.Page(ids.Keys.Select(c => Read(c,selected)),r.Offset,r.Name);
-            page.CurrentShip = InFront(selected,selected == null ? Near() : null);
+            page.CurrentShip = InFront(selected);
             return page;
         }
         var ship = Find(r.ShipId);

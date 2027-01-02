@@ -219,6 +219,13 @@ Check("preset labels agree across the catalog, gallery and guide, and new ships 
     Require(Run(named,"make it longer").Ok && named.Ship!.Design.Name == "Mistral" && Run(named,"cancel").Ok);
     var mixed = ShipDraft.Group([new ShipOrder { DesignId="fast-frigate" },new ShipOrder { DesignId="fast-frigate",Name="Kestrel" }],_ => throw new Exception());
     Require(mixed.Members[0].Design.Name != "Kestrel" && mixed.Members[1].Design.Name == "Kestrel");
+    // Ships built one at a time, or saved earlier, don't share a name either.
+    var port = new DemoBoard();
+    port.Files.Add("old",new ShipDraft("fast-corvette",name:"Kestrel"));
+    var yard = new EditSession(new DemoDesigner(port,"solo"));
+    var built = Enumerable.Range(0,20).Select(_ => { Require(Run(yard,"build a new fast corvette").Ok); return Run(yard,"build it").Ships!.Single().Name; })
+        .Append("Kestrel").ToArray();
+    Require(built.Distinct(StringComparer.OrdinalIgnoreCase).Count() == 21,string.Join(",",built));
 });
 Check("ship phrases, revisions, stale confirmation, cancellation and one-time spawn", () =>
 {

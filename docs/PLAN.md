@@ -17,7 +17,7 @@
 - [x] Compile the current-ship lookup and native save-over against the installed game. Run the save rules on temporary files with the offline fixture.
 - [ ] Check `CurrentShip` in build mode, looking at a ship, beside one of two ships and with an enemy closest.
 - [ ] On a disposable ship, edit and save over its design twice. Check the version, `.blueprint_backup`, docked drones and a design in a subfolder. Load an older copy and check that saving is refused.
-- [ ] Spawn a preset under the name of an existing design. Check that saving is refused, then save with a fresh name and check that the ship takes it.
+- [ ] Spawn a preset under the name of an existing design. Check that saving is refused, then save with a fresh name and check that the ship takes it. Repeat as a multiplayer host, where ships arrive later, and after saving the new ship in the game's own screen.
 - [ ] Measure live selection capture, refinement, overlay, dispatch and readback costs on a disposable ship. Include guest and host approval checks.
 
 ## 0.7.0 RC4

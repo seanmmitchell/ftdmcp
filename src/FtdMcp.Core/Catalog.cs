@@ -86,7 +86,8 @@ public sealed class ShipDraft
         return this;
     }
 
-    public static ShipDraft Group(ShipOrder[]? orders, Func<ShipOrder,ShipDraft> import, bool allowLarge = false)
+    public static ShipDraft Group(ShipOrder[]? orders, Func<ShipOrder,ShipDraft> import, bool allowLarge = false,
+        Func<IEnumerable<string>>? used = null)
     {
         if (orders == null || orders.Length == 0 || orders.Any(o => o == null))
             throw new ArgumentException("Choose at least one valid blueprint.");
@@ -94,6 +95,7 @@ public sealed class ShipDraft
             throw new ArgumentException("Preview up to four ships or explicitly pass override=true.");
         foreach (var o in orders.Where(o => o.Name != null)) o.Name = ShipOrder.ValidateName(o.Name!);
         var taken = new HashSet<string>(orders.Where(o => o.Name != null).Select(o => o.Name!),StringComparer.OrdinalIgnoreCase);
+        if (used != null && orders.Any(o => o.Name == null && o.ShipId == null && o.FileId == null)) taken.UnionWith(used());
         var copies = orders.Select(o =>
         {
             if (o.ShipId == null && o.FileId == null)

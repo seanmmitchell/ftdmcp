@@ -23,11 +23,16 @@ internal static class AdapterChecks
                         public Vector3(float a,float b,float c) { x=a; y=b; z=c; }
                         public float sqrMagnitude=>0f;
                         public static Vector3 zero=>default;
+                        public static float Distance(Vector3 a,Vector3 b)=>42f;
                     }
                     public static class Time { public static int frameCount {get;set;} public static float time=>0; }
                     public struct Quaternion {}
                     public struct Color {}
-                    public class Transform {}
+                    public class Object {}
+                    public class Component : Object { public Transform transform=>new Transform(); }
+                    public class Behaviour : Component {}
+                    public class Camera : Behaviour { public static Camera main=>new Camera(); }
+                    public class Transform : Component { public Vector3 position {get;set;} }
                 }
                 """;
             var types=CSharpCompilation.Create("UnityEngine.CoreModule",[CSharpSyntaxTree.ParseText(fields)],
@@ -405,9 +410,34 @@ internal static class AdapterChecks
             var type=mod.GetType("FtdMcp.Mod.FleetDirectory",true)!;
             var directory=Activator.CreateInstance(type)!;
             type.GetMethod("IdFor",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(directory,[ship]);
-            var fresh=type.GetField("unsaved",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(directory)!;
-            bool Fresh()=>(bool)fresh.GetType().GetMethod("Contains")!.Invoke(fresh,[ship])!;
-            void MarkFresh()=>fresh.GetType().GetMethod("Add")!.Invoke(fresh,[ship]);
+            var fresh=(System.Collections.IDictionary)type.GetField("unsaved",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(directory)!;
+            bool Fresh()=>fresh.Contains(ship);
+            // A new ship under this name arrives in a later frame, as it does for a multiplayer host.
+            // Its network binding then changes once.
+            void Spawn(string name,int version,bool fromFile=false)
+            {
+                var design=mod.GetType("FtdMcp.Core.FleetDesign",true)!;
+                var shape=Activator.CreateInstance(design)!;
+                design.GetProperty("Name")!.SetValue(shape,name);
+                var draft=Activator.CreateInstance(mod.GetType("FtdMcp.Core.ShipDraft",true)!,shape,new object(),100)!;
+                draft.GetType().GetProperty("FromFile")!.SetValue(draft,fromFile);
+                type.GetMethod("Expect",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(directory,[draft]);
+                var manager=native.GetType("ForceManager",true)!;
+                ship=manager.GetMethod("NewShip")!.Invoke(null,null)!;
+                creator.SetValue(ship,mine);
+                Set("blueprintName",name); Set("Version",version); Set("TestBlocks",100);
+                var idFor=type.GetMethod("IdFor",BindingFlags.Instance|BindingFlags.NonPublic)!;
+                idFor.Invoke(directory,[ship]);
+                manager.GetMethod("Rebind")!.Invoke(null,[ship]);
+                idFor.Invoke(directory,[ship]);
+            }
+            // FtD's own save screen: raise the version of a changed ship, then write the file.
+            void SaveInGame(string name)
+            {
+                ship.GetType().GetMethod("NotifySaved")!.Invoke(ship,[name]);
+                File.WriteAllText(At(name),ship.GetType().GetField("Version")!.GetValue(ship)+"|100|True");
+                File.SetLastWriteTimeUtc(At(name),DateTime.UtcNow.AddSeconds(2));
+            }
             string? error=null;
             bool Save(string? name=null)
             {
@@ -456,11 +486,65 @@ internal static class AdapterChecks
             Need(failed && Read(nested)=="5|100|True" && (bool)changed.GetValue(ship)!,"failed write");
 
             // A new ship never replaces a design that only shares its name. Its first save names it.
-            MarkFresh();
+            Spawn("Vanguard Mk. 1",12);
             Need(!Save() && error!.Contains("different saved design") && Read(nested)=="5|100|True" && Fresh(),"new ship replaced a design");
-            Need(Save("Nightjar") && Name()=="Nightjar" && !Fresh() && Read("Nightjar")=="6|100|True","first save names the ship");
+            Need(Save("Nightjar") && Name()=="Nightjar" && !Fresh() && Read("Nightjar")=="12|100|True","first save names the ship");
             changed.SetValue(ship,true);
-            Need(Save() && Read("Nightjar")=="7|100|True" && File.Exists(At("Nightjar")+"_backup"),"later saves follow the new name");
+            Need(Save() && Read("Nightjar")=="13|100|True" && File.Exists(At("Nightjar")+"_backup"),"later saves follow the new name");
+
+            // An older copy cannot replace a file created moments ago.
+            Set("Version",3); changed.SetValue(ship,true);
+            Need(!Save() && error!.Contains("newer") && Read("Nightjar")=="13|100|True","older copy replaced a new file");
+            Set("Version",13);
+            Set("TestBlocks",30);
+            Need(!Save() && error!.Contains("only 30 blocks") && Read("Nightjar")=="13|100|True","fragment replaced a design");
+            Set("TestBlocks",31);
+            Need(Save() && Read("Nightjar")=="14|31|True","small ship could not be saved");
+
+            // A new ship saved in the game is no longer new, whether or not it had changed.
+            foreach (bool edited in new[]{true,false})
+            {
+                string name=edited?"Petrel":"Gannet";
+                Spawn(name,0);
+                Need(Fresh(),"late arrival not recognized as new");
+                changed.SetValue(ship,edited);
+                SaveInGame(name);
+                changed.SetValue(ship,true);
+                Need(Save() && Read(name)==(edited?"2":"1")+"|100|True" && Name()==name,"save after a save in the game");
+            }
+            // Another ship's first save under the same name does not make it this ship's design.
+            Spawn("Skua",0);
+            var twin=ship;
+            Spawn("Skua",0);
+            Need(Save() && Read("Skua")=="0|100|True","first twin");
+            ship=twin;
+            Need(!Save() && error!.Contains("different saved design"),"second twin replaced the first");
+
+            // A saved design brought back into the game continues its own file.
+            File.WriteAllText(At("Harrier"),"5|100|True");
+            Spawn("Harrier",5,true);
+            changed.SetValue(ship,true);
+            Need(!Fresh() && Save() && Read("Harrier")=="6|100|True","loaded design");
+            Directory.CreateDirectory(Path.Combine(dir,"Old"));
+            File.WriteAllText(At(Path.Combine("Old","Fulmar")),"1|100|True");
+            Need(!Save("Fulmar") && error!.Contains("already exists"),"copy shares a name in a subfolder");
+
+            var used=(IEnumerable<string>)type.GetMethod("UsedNames")!.Invoke(directory,null)!;
+            Need(new[]{"Harrier","Fulmar","Nightjar"}.All(used.Contains),"used names");
+
+            // Build mode first, then the ship FtD finds in view or closest. Never an unlisted ship.
+            string? Current(object? building)
+            {
+                var found=type.GetMethod("InFront",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(directory,[building]);
+                return found==null?null:(string)found.GetType().GetProperty("Reason")!.GetValue(found)!;
+            }
+            var nearest=native.GetType("BrilliantSkies.Ftd.Avatar.ClientInterface",true)!.GetField("Nearest")!;
+            Need(Current(ship)=="In build mode" && Current(null)==null,"build mode");
+            nearest.SetValue(null,ship);
+            Need(Current(null)=="In view or closest, 42 m away","nearest ship");
+            nearest.SetValue(null,Activator.CreateInstance(ship.GetType()));
+            Need(Current(null)==null,"reported a ship outside the team");
+            nearest.SetValue(null,null);
         }
         finally { Directory.Delete(dir,true); }
     }

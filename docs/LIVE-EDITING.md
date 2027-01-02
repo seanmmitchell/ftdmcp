@@ -161,6 +161,7 @@ The save is refused, with nothing written, when:
 - The ship is new from a preset or a live copy, and its name already belongs to a saved design.
 - The saved design has a higher version than this ship.
 - Several saved designs share the name.
+- The ship has 30 blocks or fewer and the saved design has more. FtD's save screen has the same minimum.
 
 ## Save a separate copy
 

@@ -99,6 +99,8 @@ public interface IDesigner
     bool DesignerAvailable { get; }
     Reply Fleet(Request request);
     ShipDraft Import(ShipOrder order);
+    // Live ships and saved designs. New ships avoid these names.
+    IEnumerable<string> UsedNames();
     // Changes when the active construct, local player, marker or orientation changes.
     string? Target { get; }
     string Marker { get; }
@@ -198,7 +200,7 @@ public sealed class EditSession(IDesigner game)
 
     // Revising the dimensions of a pending preset keeps its name.
     private string PendingName(string designId) => Ship is { Members.Count: 1, Snapshot: null } && Ship.Design.Id == designId
-        ? Ship.Design.Name : ShipNames.Suggest(Catalog.Find(designId));
+        ? Ship.Design.Name : ShipNames.Suggest(Catalog.Find(designId),game.UsedNames());
 
     private Reply Dispatch(Request request)
     {
@@ -245,7 +247,7 @@ public sealed class EditSession(IDesigner game)
             case "adjust":
                 var draft = request.Action switch
                 {
-                    "fleet" => ShipDraft.Group(request.Orders, game.Import, request.Override),
+                    "fleet" => ShipDraft.Group(request.Orders, game.Import, request.Override, game.UsedNames),
                     "ship" => new ShipDraft(request.DesignId, request.Length, request.Beam, request.Name ?? PendingName(request.DesignId), request.Requirements).WithBudget(request.Override),
                     _ => Ship?.Adjust(request.Adjustment,request.Member) ?? throw new ArgumentException("Preview a new ship first.")
                 };

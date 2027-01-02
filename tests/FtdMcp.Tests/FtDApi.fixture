@@ -310,7 +310,7 @@ public class Blueprint
     public Blueprint CSI;
     public int CalculateTotalBlockCount() => TotalBlockCount;
     public int blueprintVersion;
-    public bool TestDrones;
+    public bool TestDrones, designChanged;
     public bool IsSubConstructable() => false;
     public int MaterialProcurement0To100;
     public Blueprint() {}
@@ -383,7 +383,13 @@ namespace BrilliantSkies.Ftd.Avatar
     public enum FindingReference { None, Avatar, Camera, CameraCursor }
     public interface I_All_bConstructableSelector { MainConstruct Get_LookC_CloseC(FindingReference reference); }
     public interface I_All_cInterface { I_All_bConstructableSelector Get_I_All_ConstructableSelector(); }
-    public class ClientInterface { public static I_All_cInterface GetInterface() => default; }
+    public class ClientInterface : I_All_cInterface, I_All_bConstructableSelector
+    {
+        public static MainConstruct Nearest;
+        public static I_All_cInterface GetInterface() => new ClientInterface();
+        public I_All_bConstructableSelector Get_I_All_ConstructableSelector() => this;
+        public MainConstruct Get_LookC_CloseC(FindingReference reference) => reference==FindingReference.Camera ? Nearest : null;
+    }
 }
 namespace BrilliantSkies.Ftd.Avatar.Build
 {
@@ -442,7 +448,7 @@ namespace BrilliantSkies.Core.FilesAndFolders
 namespace Assets.Scripts
 {
     public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones) => new Blueprint { blueprintName=c.blueprintName,
-        blueprintVersion=c.Version, TotalBlockCount=c.TestBlocks, TestDrones=drones, BLP=new Vector3[1] }; }
+        blueprintVersion=c.Version, TotalBlockCount=c.TestBlocks, TestDrones=drones, designChanged=c.designChanged, BLP=new Vector3[1] }; }
 }
 namespace Assets.Scripts.Persistence
 {
@@ -463,7 +469,7 @@ namespace Assets.Scripts.Persistence
         {
             if (Fail && System.IO.File.Exists(Path)) return false;
             if (System.IO.File.Exists(Path)) System.IO.File.Copy(Path,Path+"_backup",true);
-            System.IO.File.WriteAllText(Path,m.Blueprint.blueprintVersion+"|"+m.SavedTotalBlockCount+"|"+m.Blueprint.TestDrones);
+            System.IO.File.WriteAllText(Path,m.Blueprint.blueprintVersion+"|"+m.SavedTotalBlockCount+"|"+m.Blueprint.TestDrones+(m.Blueprint.designChanged?"|changed":""));
             return true;
         }
         public void Refresh() {}

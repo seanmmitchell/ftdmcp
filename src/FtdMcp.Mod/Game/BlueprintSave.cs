@@ -14,10 +14,25 @@ internal sealed partial class FleetDirectory
         string root=Root;
         // The player can keep designs in subfolders. Look everywhere, as FtD's save screen does.
         var library=Library().Select(s=>files.First(f=>f.Value.id==s.FileId)).ToArray();
-        var (name,over)=SaveRules.Choose(requested,ship.GetBlueprintName(),ship.GetBlueprintVersion(),unsaved.Contains(ship),
-            library.Select(f=>new SavedDesign { Name=f.Value.file.Name,Version=f.Value.file.Version }).ToArray());
+        var designs=library.Select(f=>new SavedDesign { Name=f.Value.file.Name }).ToArray();
+        int replaced=0;
+        var namesakes=new List<(string path,int version)>();
+        for (int i=0;i<designs.Length;i++)
+        {
+            if (!string.Equals(designs[i].Name,ship.GetBlueprintName(),StringComparison.OrdinalIgnoreCase)) continue;
+            // Read the file. FtD's own header can be stale on a file created in this session.
+            Blueprint? old;
+            try { old=library[i].Value.file.Load(true); }
+            catch (Exception) { old=null; }
+            if (old==null) return Reply.Fail("The saved "+designs[i].Name+" could not be read. Check it in the game before saving.");
+            designs[i].Version=old.blueprintVersion;
+            replaced=old.CalculateTotalBlockCount();
+            namesakes.Add((library[i].Key,old.blueprintVersion));
+        }
+        bool first=NeverSaved(ship,namesakes);
+        var (name,over)=SaveRules.Choose(requested,ship.GetBlueprintName(),ship.GetBlueprintVersion(),first,designs);
         // The first save of a new ship names it. Any other named save is a separate copy.
-        bool adopt=requested==null || unsaved.Contains(ship);
+        bool adopt=requested==null || first;
         var destination=over<0 ? folder.CreateFile(name) : library[over].Value.file;
         string path=Path.GetFullPath(destination.TempGetFilePath());
         if (folder.IsReadOnly || destination.GetAlternativeSourceId()!=-1 ||
@@ -31,9 +46,13 @@ internal sealed partial class FleetDirectory
             return Reply.Fail("No complete vehicle blueprint available.");
         DrivePolicies.TryGetValue(request?.ShipId??"",out var policy);
         VehicleExport.Prepare(ship,bp,policy,request);
-        // Count the revision as FtD does: one version per save with changes.
+        // Count the revision as FtD does: one version per save with changes, and the file itself is unchanged.
         if (adopt && ship.designChanged) bp.blueprintVersion=ship.GetBlueprintVersion()+1;
+        bp.designChanged=false;
         int count=bp.CalculateTotalBlockCount();
+        // FtD's save screen has the same minimum, to keep a fragment from replacing a whole ship.
+        if (over>=0 && count<=30 && replaced>count)
+            return Reply.Fail($"This ship has only {count} blocks and the saved {name} has {replaced}. Save over it in the game if that is intended.");
         var model=BlueprintFileModelHelp.GenerateBlueprintFileModel(bp,name);
         var stage=folder.CreateFile("FtdMcp"+Guid.NewGuid().ToString("N"));
         string temporary=Path.GetFullPath(stage.TempGetFilePath());
@@ -62,6 +81,7 @@ internal sealed partial class FleetDirectory
         if (saved?.CalculateTotalBlockCount()!=count || policy?.View.Compensating>0 && !VehicleExport.Same(bp,saved))
             return Reply.Fail("File written but final verification failed. Inspect the library before retrying."+
                 (over<0 ? "" : " FtD keeps the previous file beside it as .blueprint_backup."));
+        writers[path]=(ship,File.GetLastWriteTimeUtc(path));
         if (adopt)
         {
             if (name!=ship.GetBlueprintName()) ship.GetForce().ChangeNameAndFlowDown(name);
