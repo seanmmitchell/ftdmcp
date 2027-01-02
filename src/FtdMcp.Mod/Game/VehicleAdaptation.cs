@@ -37,8 +37,40 @@ internal sealed class DrivePolicy
     public AdaptivePlan Plan=null!;
     public readonly AdaptiveReadout View=new();
     public bool Active;
-    public float Next,LastTime;
-    public double Heading;
+    public float Next;
+    private float? lastTime;
+    private double lastHeading, turnDegrees, elapsed;
+    private bool missedSample;
+
+    // Unwrap each short step before averaging over the much longer tuning interval.
+    public void ObserveHeading(float now,double heading)
+    {
+        if (lastTime is float prior)
+        {
+            double dt=now-prior;
+            // At the maximum approved target (180 deg/s), a second can hide a half turn.
+            if (dt<0 || dt>=1) missedSample=true;
+            else if (dt>0)
+            {
+                turnDegrees+=DriveMix.WrappedRate(lastHeading,heading,dt)*dt;
+                elapsed+=dt;
+            }
+        }
+        lastTime=now;
+        lastHeading=heading;
+    }
+
+    public double YawAssist(float now,double heading,bool turning)
+    {
+        double max=Plan.MaxYawAssist??0;
+        if (Plan.TargetTurnRate is not double target) return max;
+        ObserveHeading(now,heading);
+        double rate=elapsed>0 ? Math.Abs(turnDegrees)/elapsed : double.NaN;
+        bool usable=turning && !missedSample && !double.IsNaN(rate) && !double.IsInfinity(rate);
+        turnDegrees=elapsed=0;
+        missedSample=false;
+        return usable ? max*Math.Min(1,target/Math.Max(.01,rate)) : -1;
+    }
     public bool Uncertain;
     public string? Signature;
     public string? Pending;
@@ -207,8 +239,7 @@ internal sealed partial class Designer : IAdaptivePort
             state.Revise();
             state.Active=true;
             state.Next=Time.time+plan.SampleSeconds;
-            state.LastTime=Time.time;
-            state.Heading=main.Yaw;
+            if (plan.TargetTurnRate.HasValue) state.ObserveHeading(Time.time,main.Yaw);
             state.View.Status="Monitoring approved drives.";
         }
         catch(Exception e) { state.Pause("Activation paused. "+e.Message); }
@@ -289,14 +320,9 @@ internal sealed partial class Designer : IAdaptivePort
         double capacity=headroom+available.Sum(d=>d.drive.Draw(d.drive.Power));
         double factor=DriveMix.BudgetFactor(capacity,policy.MinPowerFraction,policy.MaxPowerFraction,
             x=>available.Sum(d=>d.drive.Draw(Math.Min(d.saved.Block.Propulsion.PowerScale.Max,x*d.saved.Power))));
-        double turnRate=Math.Abs(DriveMix.WrappedRate(state.Heading,main.Yaw,now-state.LastTime));
-        state.Heading=main.Yaw;
-        state.LastTime=now;
-        double yaw=policy.MaxYawAssist??0;
         bool turning=main.AdvStimuliiRestricted.GetLast(BrilliantSkies.Common.Controls.AdvStimulii.enumStimulus.left) ||
             main.AdvStimuliiRestricted.GetLast(BrilliantSkies.Common.Controls.AdvStimulii.enumStimulus.right);
-        if (policy.TargetTurnRate.HasValue && !turning) yaw=-1;
-        else if (policy.TargetTurnRate.HasValue) yaw*=Math.Min(1,policy.TargetTurnRate.Value/Math.Max(.01,turnRate));
+        double yaw=state.YawAssist(now,main.Yaw,turning);
         var signature=$"{main.AllBasicsRestricted.GetNumberAliveBlocks()}:{available.Count}:{Math.Round(center.x,1)}:{Math.Round(center.z,1)}:{Math.Round(factor,1)}";
         if (signature!=state.Signature)
         {

@@ -21,12 +21,23 @@ internal sealed partial class FleetDirectory
 
     public void Reset() { ids.Clear(); byId.Clear(); identities.Clear(); files.Clear(); trials.Clear(); briefs.Clear(); DrivePolicies.Clear(); nextSample = 0; }
 
-    // Only recently inspected team ships are sampled. Never block an MCP call while waiting for motion.
+    // Active turn targets need observations even when no trial is running.
     public void Sample()
     {
-        if (trials.Count == 0 || Time.time < nextSample) return;
+        if ((trials.Count == 0 && DrivePolicies.Count == 0) || Time.time < nextSample) return;
         float now = Time.time;
         nextSample = now + .25f;
+        foreach (var pair in DrivePolicies)
+        {
+            var state=pair.Value;
+            if (!state.Active || !state.Plan.TargetTurnRate.HasValue) continue;
+            try
+            {
+                if (byId.TryGetValue(pair.Key,out var ship) && Current(ship))
+                    state.ObserveHeading(now,ship.Yaw);
+            }
+            catch (Exception) { state.Pause("Heading unavailable. Reassess before continuing."); }
+        }
         foreach (var c in trials.Keys.ToArray())
         {
             try
