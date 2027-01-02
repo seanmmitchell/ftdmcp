@@ -212,10 +212,11 @@ public class MainConstruct : AllConstruct
 }
 public class Store<T>
 {
-    public int Count;
+    public List<Block> Blocks=new();
+    public int Count=>Blocks.Count;
     public List<T> CopyToList() => new List<T>();
     public T GetBlock(int i) => default;
-    public Block GetBlockAsBlock(int i) => default;
+    public Block GetBlockAsBlock(int i) => Blocks[i];
 }
 public class BlockCatalogue { public List<Block> GetBlockListingByItemGuid(Guid id) => default; }
 public class PowerData
@@ -1000,6 +1001,53 @@ public static class DriveFixture
 }
 public static class RemovalFixture
 {
+    private static MainConstruct PoweredBeams()
+    {
+        var ship=Beams();
+        ship.ControllerStore=new Store<Block>();
+        ship.PowerUsageCreationAndFuel=new PowerData { Users=new(),Creators=new(),MaxPower=500 };
+        ship.StorageRestricted.Fuel=new Storage();
+        return ship;
+    }
+
+    public static MainConstruct WithPropellers(int count)
+    {
+        var ship=PoweredBeams();
+        ship.PartPhysicsRestricted=new() { TotalMassInterface=new() };
+        var item=new ItemDefinition { ComponentId=new() { Guid=Guid.NewGuid(),Name="Boat Propeller" },
+            Code=new() { ClassName="Propeller" } };
+        BrilliantSkies.Modding.Configured.i.Get<BrilliantSkies.Modding.Containers.ModificationComponentContainerItem>().Components.Add(item);
+        // Leave the two supported hubs at (+/-1,0,-1) clear for fit_propulsion.
+        for(int i=0;i<count;i++)
+        {
+            var loc=new Vector3i(2+i%80,i/80,-1);
+            var drive=new Propeller { LocalPosition=loc,ParentConstruct=ship,item=item,IsAlive=true,
+                MaxThrust=PropulsionConstants.BasePropellerForce,LocalInHullPropulsionActualForwards=new Vector3(0,0,1),
+                Propulsion=new() { AutomaticControlType=new(),PowerScale=new(){Max=4,Us=1},
+                    ForwardScale=new(){Max=1},MainScale=new(){Max=1},YawScale=new(){Min=-1,Max=1},
+                    ForwardResponseType=new(),MainResponseType=new(),YawResponseType=new() } };
+            ship.AllBasics.Cells.Add(loc,drive);
+            ship.AllBasics.AliveAndDead.Blocks.Add(drive);
+            ship.PropulsionStore.Blocks.Add(drive);
+        }
+        return ship;
+    }
+
+    public static MainConstruct WithHydrofoils(int count)
+    {
+        var ship=PoweredBeams();
+        for(int i=0;i<count;i++)
+        {
+            var loc=new Vector3i(i,0,1);
+            var fin=new Hydrofoil { LocalPosition=loc,LocalPositions=new[]{loc},LocalPositionsCount=1,
+                ParentConstruct=ship,item=ship.Item,IsAlive=true,CurrentHealth=10,MaximumHealth=10,
+                Responder=new(){PowerScale=new(){Min=0,Max=1,Us=1}} };
+            ship.AllBasics.Cells.Add(loc,fin);
+            ship.AllBasics.AliveAndDead.Blocks.Add(fin);
+        }
+        return ship;
+    }
+
     public static MainConstruct WithRoutines()
     {
         var ship=LiveBridge();

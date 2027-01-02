@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using FtdMcp.Core;
 
 internal static partial class VehicleChecks
@@ -60,6 +61,32 @@ internal static partial class VehicleChecks
         Set(ship,"iBlockTypeStorage",ship);
         Init(ship,"PropulsionStore");
         var inspector=editor.Assembly.GetType("FtdMcp.Mod.VesselInspector",true)!;
+        EditOp[] CheckProposal(string setup,int blocks,string input,int count)
+        {
+            var craft=fixture.GetType("RemovalFixture",true)!.GetMethod(setup)!.Invoke(null,[blocks]);
+            var request=JsonSerializer.Deserialize(input,editor.Assembly.GetType("FtdMcp.Core.Request",true)!)!;
+            var result=inspector.GetMethod("Read")!.Invoke(Activator.CreateInstance(inspector),[craft,request])!;
+            var reply=JsonSerializer.Deserialize<Reply>(JsonSerializer.Serialize(result))!;
+            Check(reply.Ok && reply.Suggested?.Length==count,$"{setup} lost suggestions at {count}. {reply.Message}");
+            using var json=JsonDocument.Parse(reply.DataJson!);
+            var data=json.RootElement;
+            Check((data.GetProperty("Forecast").ValueKind==JsonValueKind.Null)==(count>256),
+                $"{setup} forecast boundary {count}");
+            Check(data.GetProperty("Warnings").EnumerateArray().Any(w=>w.GetString()!.Contains("Forecast omitted"))==(count>256),
+                $"{setup} forecast warning {count}");
+            return reply.Suggested!;
+        }
+        foreach(int count in new[]{255,256,257})
+        {
+            CheckProposal("WithHydrofoils",count,
+                """{"Action":"configure_vehicle","ShipId":"ship","Plan":"hydrofoil","Tuning":{"SurfaceScale":0.5}}""",count);
+            var steps=CheckProposal("WithPropellers",count-2,
+                """{"Action":"fit_propulsion","ShipId":"ship","Cell":[1,0,-1],"Width":1,"Beam":0}""",count);
+            Check(steps.Count(s=>s.Action=="configure" && s.Settings!.ContainsKey("powerScale"))==count-2 &&
+                steps.Any(s=>s.Action=="place" && s.Cell.SequenceEqual([-1,0,-1])) &&
+                steps.Any(s=>s.Action=="place" && s.Cell.SequenceEqual([1,0,-1])),
+                "incomplete propulsion bank or pair at "+count);
+        }
         var budgetType=inspector.GetNestedType("DriveBudget",BindingFlags.NonPublic)!;
         var budget=Activator.CreateInstance(budgetType,ship)!;
         var automatic=inspector.GetMethod("DefaultPropellerScale",flags)!;
