@@ -60,6 +60,10 @@ internal static class VehicleTuningChecks
         }
         Check(!child.At("43",cell.Cell) && !child.At("@42",cell.Cell) && !child.At("42",[1,2,4]) &&
             !cell.At("0",cell.Cell) && cell.At("",cell.Cell),"different child, reference, cell and main grid");
+        var paddedZero=new string('0',80);
+        var zero=new DriveTarget { Grid=paddedZero,Cell=cell.Cell };
+        Check(zero.Grid=="0" && zero.At("00",cell.Cell) && zero.At(paddedZero,cell.Cell),"zero child ID at length limit");
+        Invalid(new AdaptivePlan { Profile="surface_ship",Drives=[zero,new(){Grid="0",Cell=cell.Cell}] }.Validate);
         Invalid(new DriveTarget { Grid="@42",Cell=cell.Cell }.Validate);
         Invalid(new DriveTarget { Grid=new string('0',81),Cell=cell.Cell }.Validate);
     }
