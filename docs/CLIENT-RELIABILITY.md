@@ -49,7 +49,7 @@ Check `startup_check.companionFeatures` for `regionMaps` and confirm matching bu
 Use the RC2 companion and mod together. Check `startup_check.companionFeatures` for `reusableSelections` and `resultDetail`. Confirm `matched=true` and `status="ready"` before a live preview. The live Designer supplies the selections. The demo supports discovery and simulated receipts.
 
 1. Call `inspect_region` with `{"shipId":"ship","min":[0,0,0],"max":[95,19,0],"query":"metal beam"}`. Large results include `Selection.SelectionId` in text and `selectionId` in structured output. Add `"detail":"summary"` to get an ID even for a small or empty result.
-2. Use `refine_selection` with the original ID and the following filter. Each box excludes every beam it touches, even when the anchor lies outside.
+2. Use `refine_selection` with the original ID and the following filter. Each box excludes every beam it touches, even when the anchor lies outside. Put the boxes in `filter.exclude`. Both `refine_selection` and `preview_edit` reject unknown top-level arguments.
 
    ```json
    {

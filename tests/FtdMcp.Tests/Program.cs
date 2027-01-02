@@ -555,6 +555,24 @@ Check("MCP stdio negotiation, discovery and complete demo via tools", () =>
             broad.GetProperty("content")[0].GetProperty("text").GetString()!.Contains("Unsupported edit selector"),
             "unexpected preview constraint was ignored");
         var rejected=Rpc("tools/call",new {name="preview_edit",arguments=new {shipId="none"}});
+        var boxes=new[]{new {min=new[]{0,0,0},max=new[]{1,1,1}}};
+        void RejectConstraint(string name,object arguments)
+        {
+            var response=Rpc("tools/call",new {name,arguments});
+            Require(response.GetProperty("isError").GetBoolean() &&
+                response.GetProperty("content")[0].GetProperty("text").GetString()!.Contains("filter.exclude"),
+                name+" silently ignored a misplaced constraint");
+        }
+        RejectConstraint("refine_selection",new {shipId="s",selectionId="sel",filter=new {material="metal"},exclude=boxes});
+        RejectConstraint("preview_edit",new {shipId="s",remove=new {selectionId="sel"},exclude=boxes});
+        RejectConstraint("preview_edit",new {shipId="s",replace=new {selectionId="sel",withBlock="Alloy"},block="Metal"});
+        foreach (string selector in new[]{"preview_edit","refine_selection"})
+            Require(!tools.Single(t=>t.GetProperty("name").GetString()==selector)
+                .GetProperty("inputSchema").GetProperty("additionalProperties").GetBoolean(),"unknown selector arguments advertised");
+        var validFilter=Rpc("tools/call",new {name="refine_selection",arguments=new {
+            shipId="s",selectionId="sel",filter=new {material="metal",exclude=boxes}}});
+        Require(!validFilter.GetProperty("content")[0].GetProperty("text").GetString()!.Contains("Unsupported selection filter"),
+            "valid nested exclusions rejected");
         Require(rejected.GetProperty("isError").GetBoolean(),"A rejected tool call must set MCP isError.");
         var stats=Call("edit_status",new {});
         Require(stats.Ok && stats.Capacity>0 && stats.ModVersion==LiveOptions.Version &&
