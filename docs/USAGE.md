@@ -1,22 +1,24 @@
 # Designer and voice guide
 
-Build independent ships with F8, a terminal or an MCP client. This Windows x64 package includes the C# companion and the matching From the Depths 4.4.5 mod. Live tools use protocol 7. Install the matching companion and mod together. The 0.7.0 candidate needs solo and multiplayer Designer trials on disposable copies.
+Build independent ships with F8, a terminal or an MCP client. This Windows x64 package includes the C# companion and the matching From the Depths 4.4.5 mod. Live tools use protocol 7. Install the matching companion and mod together. The 0.8.0 candidate needs solo and multiplayer Designer trials on disposable copies.
 
 Start with the [engineering guide](ENGINEERING.md) to set a ship's requirements, check controls and power, review damage or run a sea trial. See [vehicle profiles](VEHICLES.md), [hull inspection and shaping](GEOMETRY.md) and [assembly editing](ASSEMBLIES.md) for worked examples. The [native editing guide](LIVE-EDITING.md) covers applying, verifying and undoing edits, combat systems and named blueprint saves.
 
-When you ask for two sleek frigates, both are called **Sirocco**. The numbers in the preview identify positions. Use “Make ship two longer” before spawning or use the ship’s unique `ShipId` afterward. Specify `name` only when the player requests a custom name. Personal saves and live copies keep their source names by default.
+Preset names such as **Sirocco** are labels for the starting designs. Each new ship gets its own name. In chat, the assistant invents one from the preset's theme and your request. Ask for the preset's name if you want to keep it. F8 and the terminal pick a name from the same theme: winds for sleek, stones for armored and birds for fast. They skip names of live ships and saved designs. The numbers in the preview identify positions. Use “Make ship two longer” before spawning or use the ship’s unique `ShipId` afterward. Personal saves and live copies keep their source names by default.
+
+In chat, edits go to the ship you are building. Outside build mode they go to the one in view or closest to you. `inspect_construct` and `list_ships` report it as `CurrentShip`.
 
 ## First launch
 
-1. Save your work and close the game when ready. Quit any earlier voice companion. Follow the [setup instructions](README.md) and run **Install-Mod.cmd** from the build folder. The installer refuses to update a running game, verifies the mod identity and backs up the previous three files under `FtdMcpBackups` in the player folder. It leaves the vehicle library alone.
+1. Save your work and close the game when ready. Quit any earlier voice companion. Follow the [setup instructions](../README.md) and run **Install-Mod.cmd** from the build folder. The installer refuses to update a running game, verifies the mod identity and backs up the previous three files under `FtdMcpBackups` in the player folder. It leaves the vehicle library alone.
 2. Start Neter Designer. Look across open water outside build mode, with room for the largest hull. Start **Start-Voice.cmd** once and wait for **Voice ready**.
-3. Hold **F8**, pause briefly, say **“Build two sleek frigates”** and release. Check the two preview positions. Say **“Make ship two longer”** for a 67 m variant alongside the 57 m Sirocco. Say **“Cancel”** to start over, or **“Build it”** to submit both ships. You can issue another request after each group.
+3. Hold **F8**, pause briefly, say **“Build two sleek frigates”** and release. Check the two preview positions. Say **“Make ship two longer”** for a 67 m variant alongside the 57 m original. Say **“Cancel”** to start over, or **“Build it”** to submit both ships. You can issue another request after each group.
 4. For a single hull try **“Build a new sleek cruiser”**. You can say **“Make it longer”**, **“Make it shorter”**, **“Make it wider”** or **“Make it narrower”** before spawning. Each change adjusts length by 10 m or beam by 2 m.
-5. Press **B** on the ship to edit it. Save your work in Designer or use `save_blueprint` with a fresh name. A later request for the same preset starts fresh.
+5. Press **B** on the ship to edit it. Save your work in Designer or use `save_blueprint`. Later saves go [over the same design](LIVE-EDITING.md#save-the-current-design). A later request for the same preset starts fresh.
 
-The [interactive fleet gallery](fleet/gallery.html) has plan, profile and cross-section views for [all 15 starting designs](fleet/DESIGNS.md). Pick sleek, armored or fast with corvette, frigate, destroyer, cruiser or battleship. The original hull definitions stay read-only. Each new copy gets sloped exterior plating, a metal bottom, one pump, manual helm and chair, two fuel engines, two fuel boxes, propellers and a rudder. Walk through the aft wheelhouse opening. Use the hatch and ladder for the engine room. FtD controls material supply. No weapons, AI or PID are fitted.
+The [interactive fleet gallery](../fleet/gallery.html) has plan, profile and cross-section views for [all 18 starting designs](../fleet/DESIGNS.md). Pick sleek, armored or fast with corvette, frigate, destroyer, cruiser, battleship or [submarine](../fleet/DESIGNS.md#try-a-submarine). The original hull definitions stay read-only. Each new copy gets sloped exterior plating, a metal bottom, one pump, manual helm and chair, two fuel engines, two fuel boxes, propellers and a rudder. Walk through the aft wheelhouse opening. Use the hatch and ladder for the engine room. FtD controls material supply. No weapons, AI or PID are fitted.
 
-![Mistral deck plan and profile](fleet/Mistral.png)
+![Mistral deck plan and profile](../fleet/Mistral.png)
 
 The terminal accepts the same phrases. Type `quit` to stop the listener. Windows speech recognition uses a fixed English grammar and the default microphone while F8 is held. F8 works across applications. Speech synthesis reads the result aloud. Omit `--speak` to silence it. Run `ftdmcp.exe --demo --voice --speak` to try the commands on an isolated in-memory board.
 

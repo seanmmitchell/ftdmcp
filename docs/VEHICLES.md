@@ -1,4 +1,4 @@
-# Vehicle controls and power in 0.7.0
+# Vehicle controls and power in 0.8.0
 
 `configure_vehicle` and `fit_propulsion` are read-only planners for one live vehicle. Inspect `Warnings`, `Issues` and `Suggested` before sending the operations to `preview_edit`. Apply a reviewed preview under the usual ship approval. Use `verify_edit` for pending receipts and inspect the actual systems after the game has rebuilt their connections. Presets retain their original definitions.
 
@@ -28,6 +28,8 @@ Call `configure_vehicle` with the live ship ID. When there are multiple main-gri
 The standard helm accepts two native input modes. The air mode allows full-axis input. It does not itself select an aircraft AI. Override the suggested mode with `manualController`. Any missing equipment needs separate installation. The tool never issues movement or fire orders.
 
 An initial manoeuvre change includes an altitude envelope. Review the proposed limits for the map and vehicle. In particular, the submarine profile starts with a 5–50 m submerged band and 5 m terrain clearance. Hydrofoils start with hover allowed. Repeating a profile retains existing manoeuvre tuning. AI overrides use string values from `inspect_ai`. A new AI routine changes the ship's installed packages and needs a reviewed preview. Movement and combat behaviour remain as configured unless included in `settings`. Use `inspect_ai` with a mainframe cell to select another installed routine by ID or create a supported manoeuvre or circle behaviour.
+
+If the installed AI routines change after preview, inspect the mainframe again and review a new preview. An approved switch to an existing routine cannot authorize installing a missing package.
 
 Optional `targetFreeboard` proposes overrides on unlocked general-purpose PIDs surveyed on the main grid, limited to existing sea-level or wave-height inputs paired with vertical propulsion, air-pump fraction or hydrofoil-angle outputs. It converts the desired height of the deck's top face to centre-of-mass height for an upright ship. A local deck layer at zero with the mass centre at −3.5 m and 1.2 m target gives −2.8 m. Explicitly review each PID before applying. This preserves gains, input references and output signs. Check actuator authority, waves and the resulting motion with `commission_ship`.
 
@@ -62,7 +64,7 @@ The estimate assumes simultaneous peak draw on recognized propellers, jets, ion 
 
 ## Review existing designs and tune the full vehicle
 
-On a live blueprint, check the spawn or inspection advice and run `commission_ship`. For a captured subsystem, `stamp_assembly` returns the existing vehicle assessment and projected drive budget for plans up to 256 steps. It carries supported captured settings forward. Inspect the receipt and commission again after placement. These reviews leave imported files and the fifteen presets unchanged.
+On a live blueprint, check the spawn or inspection advice and run `commission_ship`. For a captured subsystem, `stamp_assembly` returns the existing vehicle assessment and projected drive budget for plans up to 256 steps. It carries supported captured settings forward. Inspect the receipt and commission again after placement. These reviews leave imported files and presets unchanged.
 
 Omit `tuning` from `configure_vehicle` to leave propulsion alone. Include `tuning: {}` for the default drive proposal, or choose settings such as these.
 
@@ -85,7 +87,7 @@ The plan checks the main grid's eligible axial drives. It retains wheel mapping,
 
 ## Authorize bounded adjustments
 
-Include this field alongside nonempty `operations` in a local `preview_edit`. Use actual grid IDs and block roots. Review the profile, drive identities and limits before applying the preview under ship approval.
+Include this field alongside nonempty `operations` in a local `preview_edit`. Use actual grid IDs and block roots. Child grid IDs are numeric. For example, `042` and `42` identify the same grid for drive locks, exclusions and adaptive targets. Review the profile, drive identities and limits before applying the preview under ship approval.
 
 ```json
 {
@@ -105,6 +107,10 @@ Include this field alongside nonempty `operations` in a local `preview_edit`. Us
 After verification, the mod may keep executing that approved policy while disconnected. It samples the load and geometry twice before responding to a change and adjusts up to eight drives per batch. Power fractions are relative to the verified baseline. Optional turn rate is in degrees per second and requires yaw permission. Differential yaw targets eligible manual axial drives. The policy pauses on replacement or conflicting configuration changes. Review `TuningState` and its latest operation ID.
 
 During the session, `save_blueprint` uses a detached copy with the baseline settings. To retain temporary adjustments explicitly pass `promoteTuning: true` and the matching `tuningRevision` from `TuningState.Revision`. Promotion stops the policy. Saving through the game UI bypasses the mod and can capture temporary settings.
+
+Saving over a design includes docked drones with their current settings. If one has temporary or unverified drive settings, the save is refused. Wait for any adjustment to verify, then undo them, or save that drone first and promote its tuning.
+
+If a temporarily adjusted drive disappears, the first save pauses adaptation and lists the affected roots. This also applies to missing tracked drives when the last adjustment is unverified. Review that list with the player. To retire those records, repeat the confirmed save with the returned `tuningRevision` and `promoteTuning: false`. A changed list requires fresh review. Retirement takes effect after file verification. A replacement keeps its own settings and the saved copy uses the original baselines of the surviving drives. Repair or restore a displaced or damaged original before saving. Promote remaining temporary settings separately if desired.
 
 ## Measure handling
 

@@ -34,9 +34,10 @@ try {
     $allowed = @(
         'ftdmcp.exe', 'LICENSE', 'Install-Mod.cmd', 'Start-Voice.cmd', 'ftdmcp.example.json',
         'Measure-BulkEdit.ps1', 'fleet/designs.json', 'fleet/DESIGNS.md', 'fleet/gallery.html',
-        'fleet/Mistral.png', 'README.md', 'USAGE.md', 'CONTRIBUTING.md', 'ENGINEERING.md',
-        'VEHICLES.md', 'GEOMETRY.md', 'ASSEMBLIES.md', 'LIVE-EDITING.md', 'PLAN.md',
-        'CLIENT-RELIABILITY.md', "RELEASE-$baseVersion.md"
+        'fleet/Mistral.png', 'README.md', 'CONTRIBUTING.md', 'AGENTS.md', 'LLM.md',
+        'docs/USAGE.md', 'docs/ENGINEERING.md', 'docs/VEHICLES.md', 'docs/GEOMETRY.md', 'docs/ASSEMBLIES.md',
+        'docs/LIVE-EDITING.md', 'docs/PLAN.md', 'docs/CLIENT-RELIABILITY.md', "docs/releases/$baseVersion.md",
+        '.agents/skills/ftd-builder/SKILL.md', '.claude/skills/ftd-builder/SKILL.md'
     )
     $files = Get-ChildItem -LiteralPath $bundle -File -Recurse -Force | ForEach-Object {
         [IO.Path]::GetRelativePath($bundle, $_.FullName).Replace('\','/')

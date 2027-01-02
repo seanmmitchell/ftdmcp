@@ -6,6 +6,24 @@ public sealed partial class LiveEdits
     private const int MaterialRetryMs=750;
     private int lightFrames;
     private long lastFrame;
+    private int lastPreviewSweep;
+    private int Now()=>clock?.Invoke()??Environment.TickCount;
+    private void ExpirePreviews(bool onRequest=false)
+    {
+        int minutes=LiveOptions.Current.PreviewIdleMinutes;
+        if (minutes==0 || drafts.Count==0) return;
+        int now=Now();
+        if (!onRequest && unchecked((uint)(now-lastPreviewSweep))<1000) return;
+        lastPreviewSweep=now;
+        // Multiplayer proposals have a separate lifetime managed by ProposalChannel.
+        List<string>? expired=null;
+        foreach (var draft in drafts.Values)
+            if (draft.Requester==null && draft.Receipt.Status=="preview" &&
+                unchecked((uint)(now-draft.PreviewTouched))>=minutes*60000)
+                (expired??=new List<string>()).Add(draft.Id);
+        if (expired!=null) foreach (var id in expired) drafts.Remove(id);
+    }
+
     public void Tick(int milliseconds=0)
     {
         var options=LiveOptions.Current;
@@ -18,6 +36,7 @@ public sealed partial class LiveEdits
         if (queue.Count==0 && drafts.Count==0 && grants.Count==0 && uploads.Count==0 &&
             jobs.Count<=options.HistoryLimit) return;
         SyncActor();
+        ExpirePreviews();
         if (uploads.Count!=0)
             foreach (var pair in uploads.Where(x=>unchecked((uint)(Environment.TickCount-(int)x.Value.Touched))>300000).ToArray())
                 uploads.Remove(pair.Key);
@@ -204,7 +223,8 @@ public sealed partial class LiveEdits
                 var check=steps[i]=Check(b,i);
                 if (spent+check.Cost>b.Budget)
                     Set(check,"skipped","The spending cap would be exceeded.");
-                else if (b.Immediate && !check.Reversible && check.Status=="ready")
+                else if ((b.Immediate || previous.Reversible) && !check.Reversible &&
+                    check.Status is "ready" or "waiting_materials")
                     Set(check,"skipped","Safe reversal no longer established. Preview again.");
                 if (check.Status=="waiting_materials")
                 {
@@ -247,12 +267,16 @@ public sealed partial class LiveEdits
                     Set(steps[n],"skipped","Shared native undo blocked. Retained the entire group.");
                 return true;
             }
+            if (!undo && b.Requester==null && targetGroup>1 && op.Action is "place" or "configure" &&
+                port is IIndependentEditPort independent && DispatchIndependent(b,pos,spent,now,timer,budgetMs,independent))
+                return true;
+            int limit=b.GroupLimit>0 ? Math.Min(b.GroupLimit,targetGroup) : targetGroup;
             if (!undo && b.Requester==null && port is ILiveGroupPort groups && op.Action is "remove" or "replace" &&
-                op.ExpectedBlock!=null && targetGroup>1)
+                op.ExpectedBlock!=null && limit>1)
             {
                 var list=new List<int> { i };
                 double proposed=spent+steps[i].Cost;
-                for (int p=pos+1;p<b.Order.Length && list.Count<targetGroup;p++)
+                for (int p=pos+1;p<b.Order.Length && list.Count<limit;p++)
                 {
                     if (timer.ElapsedMilliseconds>=budgetMs) break;
                     int n=b.Order[p];
@@ -260,7 +284,7 @@ public sealed partial class LiveEdits
                     if (!Unsent(steps[n]) || other.Action!=op.Action || other.Grid!=op.Grid ||
                         other.ExpectedBlock==null || other.DependsOn.Length>0 || other.Settings?.Count>0) break;
                     var next=Check(b,n);
-                    if (next.Status!="ready" || b.Immediate && !next.Reversible ||
+                    if (next.Status!="ready" || (b.Immediate || steps[n].Reversible) && !next.Reversible ||
                         proposed+next.Cost>b.Budget || next.AvailableMaterials<proposed-spent+next.Cost) break;
                     proposed+=next.Cost;
                     steps[n]=next;
@@ -276,6 +300,15 @@ public sealed partial class LiveEdits
                         return true;
                     }
                     foreach (int n in list) steps[n].Status="queued";
+                    // Each dispatch waits about a second for FtD's connectivity pass, however many blocks it
+                    // holds. Offer half as many on the next frame. Never repeat the search within this one.
+                    if (list.Count>2)
+                    {
+                        b.GroupLimit=(list.Count+1)/2;
+                        b.ScanAt=pos;
+                        b.BudgetYielded=true;
+                        return changed;
+                    }
                 }
             }
             Set(steps[i],"submitted","Awaiting host confirmation.");
@@ -294,6 +327,7 @@ public sealed partial class LiveEdits
     {
         if (indices.Length!=results.Length) throw new InvalidOperationException("Uncertain native dispatch. Inspect all targets.");
         b.Timing?.Sent(results);
+        b.GroupLimit=0;
         b.Submitted=now;
         for(int j=0;j<indices.Length;j++)
         {

@@ -19,6 +19,7 @@ internal sealed partial class Designer : IDesigner, IDisposable, ILiveDesigner, 
     private SavedSubObject? armed;
     private readonly PreviewMesh ghost = new();
     private readonly Shipyard yard = new();
+    public bool DesignerAvailable => yard.Active;
     private readonly FleetDirectory directory = new();
     private string? waterTarget;
     private Deck? shown;
@@ -188,6 +189,7 @@ internal sealed partial class Designer : IDesigner, IDisposable, ILiveDesigner, 
         if (!yard.Active) throw new ArgumentException("Open Designer to preview a copy.");
         return directory.Import(order);
     }
+    public IEnumerable<string> UsedNames() => directory.UsedNames();
     public void ShowShip(ShipDraft? draft) => yard.Show(draft);
     public Reply Spawn(ShipDraft draft) => directory.Submit(yard,draft);
     public void Dispose()

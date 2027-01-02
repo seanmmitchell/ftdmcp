@@ -2,6 +2,47 @@
 
 `inspect_geometry` reads a single native grid without moving the player camera. Use `list_ships` to get the live ID. For a turret or another subconstruct, pass its `grid` from `inspect_systems`. All coordinates belong to that grid.
 
+## Find space with a saved map
+
+Call `inspect_region` with the following arguments to find 3 × 2 × 4 m boxes in a 17 × 8 × 17 m survey. Coordinates and dimensions are in local X, Y, Z order. Use a child index for a turret. Bounds are inclusive and the limit is 8,192 cells.
+
+```json
+{
+  "shipId": "<live ID>",
+  "grid": "main",
+  "mode": "map",
+  "min": [-8, -7, 0],
+  "max": [8, 0, 16],
+  "fit": [3, 2, 4],
+  "support": "below"
+}
+```
+
+`Data.Occupancy` contains one character per cell, starting at `Min`. X advances first, then Y, then Z. For offsets relative to `Min`, use the zero-based index `x + width * (y + height * z)`. The example has width 17 and height 8.
+
+| Code | Meaning |
+|---|---|
+| `.` | Free cell |
+| `#` | Live block, including every occupied cell of a beam or slope |
+| `x` | Destroyed or deleted block still on the grid |
+| `@` | Child grid mount |
+| `!` | Passage reserved in the main hull's brief |
+| `*` | Decoration anchor |
+
+Only `.` cells are available. Codes take precedence in the order shown for obstructions. `Occupied` counts block cells and `Total` counts distinct block roots. The optional `FitMask` has the same layout. A `1` marks the minimum corner of a box entirely clear inside the survey. `FitCount` counts all matches and `FitSample` lists up to eight absolute local corners.
+
+Support defaults to `none`. Use `below` for contact with at least one live cell on the bottom face or `any` for contact on any of the six faces. The scan includes one layer of potential supports just outside each face. Check native attachment rules, moving grids, firing arcs and drive clearance separately. A geometric fit alone cannot establish those conditions.
+
+### Reopen or compare
+
+Keep `Data.SnapshotId` from each scan. The mod retains up to eight snapshots for ten minutes each, oldest evicted first. `ExpiresUtc`, `ShipId`, `Grid`, `Min`, `Max` and `Revision` describe the frozen state. A reconnect to the same builder and Designer session can reuse it. Reloading, switching builders or losing the original ship or grid invalidates it. Capture a new map if the ID is stale.
+
+- To search the same frozen cells with new dimensions, call `inspect_region` with `{"shipId":"<live ID>","mode":"reopen","snapshotId":"<map ID>","fit":[2,2,4]}`. Omit the original bounds. Reopening leaves the expiry unchanged.
+- To check what changed, use `{"shipId":"<live ID>","mode":"compare","snapshotId":"<map ID>","fit":[3,2,4],"support":"below"}`. The response includes a new live map and ID. `Delta.Added`, `Changed` and `Removed` list root coordinates. A replacement at the same anchor counts as changed. A change to the brief or a support outside the box can change the revision without changing any inside roots.
+- To export root data, add `"fields":["name","size","clipped","expectedBlock"]` to any map request. `Columns.cell` gives the anchors for all parallel arrays. Additional fields are `guid`, `rotation` and `color`. `size` counts the complete block footprint. A clipped block can have its anchor outside the survey. Follow `NextOffset` with `mode="reopen"`, the returned ID, the same fields and `offset`. Each page holds up to 256 roots.
+
+Map IDs are read-only and separate from edit selections and damage baselines. Reinspect live targets before editing. Pass `expectedBlock` for existing roots to guard against replacement or changed state. Use `preview_edit` for native placement checks. To read settings or use the original paging and revision controls, omit map options and request `detail="full"`. Map reads cannot filter blocks by query because the map must cover every obstruction.
+
 ## Start with the stern
 
 ```json

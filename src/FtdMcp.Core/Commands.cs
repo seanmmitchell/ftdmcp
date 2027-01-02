@@ -27,10 +27,11 @@ public static class Commands
         if (command == "make the bow longer")
             return new Request { Action = "preview", Length = 4, Width = 1, Material = "metal" };
 
-        var ship = Regex.Match(command, @"^(?:build|preview|create) (?:a |an )?(?:new )?(sleek|fast|armored|armoured) (corvette|frigate|destroyer|cruiser|battleship)$");
+        const string hull = @"(sleek|fast|armored|armoured) (corvette|frigate|destroyer|cruiser|battleship|submarine)";
+        var ship = Regex.Match(command, @"^(?:build|preview|create) (?:a |an )?(?:new )?" + hull + "$");
         if (ship.Success)
             return new Request { Action = "ship", DesignId = ship.Groups[1].Value.Replace("armoured", "armored") + "-" + ship.Groups[2].Value };
-        var fleet = Regex.Match(command, @"^(?:build|preview) (two|three|four|[234]) (?:new )?(sleek|fast|armored|armoured) (corvette|frigate|destroyer|cruiser|battleship)s$");
+        var fleet = Regex.Match(command, @"^(?:build|preview) (two|three|four|[234]) (?:new )?" + hull + "s$");
         static int Number(string token) => int.TryParse(token, out var n) ? n : Array.IndexOf(Numbers,token);
         if (fleet.Success)
         {

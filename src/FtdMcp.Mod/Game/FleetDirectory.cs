@@ -2,6 +2,7 @@ using Assets.Scripts;
 using Assets.Scripts.Persistence;
 using BrilliantSkies.Core.FilesAndFolders;
 using BrilliantSkies.Core.Types;
+using BrilliantSkies.Ftd.Avatar;
 using BrilliantSkies.Ftd.Avatar.Build;
 using FtdMcp.Core;
 using UnityEngine;
@@ -19,11 +20,12 @@ internal sealed partial class FleetDirectory
     private readonly Dictionary<MainConstruct,(ShipTrial trial,float until)> trials = new();
     private float nextSample;
 
-    public void Reset() { ids.Clear(); byId.Clear(); identities.Clear(); files.Clear(); trials.Clear(); briefs.Clear(); DrivePolicies.Clear(); nextSample = 0; }
+    public void Reset() { ids.Clear(); byId.Clear(); identities.Clear(); files.Clear(); trials.Clear(); briefs.Clear(); DrivePolicies.Clear(); unsaved.Clear(); expected.Clear(); writers.Clear(); nextSample = 0; }
 
     // Only recently inspected team ships are sampled. Never block an MCP call while waiting for motion.
     public void Sample()
     {
+        WatchArrivals();
         if (trials.Count == 0 || Time.time < nextSample) return;
         float now = Time.time;
         nextSample = now + .25f;
@@ -87,8 +89,10 @@ internal sealed partial class FleetDirectory
                 // A native object can remain reachable while its force, team or network binding changes.
                 // A stale handle must not silently follow that change, even if the ship name is identical.
                 var stamp = (force.Id.Id, c.Team.Id, NetworkId(c));
-                if (!identities.TryGetValue(c, out var previous) || previous != stamp)
+                bool known = identities.TryGetValue(c, out var previous);
+                if (!known || previous != stamp)
                 {
+                    if (!known) Arrived(c);
                     Forget(c);
                     string id=Guid.NewGuid().ToString("N");
                     ids[c] = id;
@@ -99,6 +103,8 @@ internal sealed partial class FleetDirectory
         }
         foreach (var removed in ids.Keys.Where(c => !live.Contains(c)).ToArray())
             Forget(removed);
+        // A hosted ship gets a new binding once its network identity arrives. Keep its origin until it is gone.
+        foreach (var gone in unsaved.Keys.Where(c => c == null || c.Destroyed).ToArray()) unsaved.Remove(gone);
     }
 
     internal MainConstruct Resolve(string shipId)
@@ -124,6 +130,7 @@ internal sealed partial class FleetDirectory
         Refresh();
         var before = new HashSet<MainConstruct>(ids.Keys);
         var result = yard.Spawn(draft);
+        if (result.Ok || result.Consumed) Expect(draft);
         if (!result.Ok) return result;
         try
         {
@@ -167,6 +174,25 @@ internal sealed partial class FleetDirectory
         };
     }
 
+    // In build mode, the ship being built. Otherwise ask FtD for the ship in view or the closest one,
+    // as its own save screen does.
+    private CurrentShip? InFront(MainConstruct? building)
+    {
+        var ship = building ?? Near();
+        if (ship == null || !ids.TryGetValue(ship,out var id)) return null;
+        return new CurrentShip { ShipId = id, Name = Label(ship.GetBlueprintName()), Reason = building != null
+            ? "In build mode" : $"In view or closest, {Vector3.Distance(Camera.main.transform.position,ship.SafePosition):0} m away" };
+    }
+
+    private static MainConstruct? Near()
+    {
+        try
+        {
+            return ClientInterface.GetInterface()?.Get_I_All_ConstructableSelector()?.Get_LookC_CloseC(FindingReference.Camera);
+        }
+        catch (Exception) { return null; } // A missing camera or selector must not hide the ship list.
+    }
+
     public Reply Execute(Request r, MainConstruct? selected)
     {
         if (r.Action == "blueprints")
@@ -176,7 +202,12 @@ internal sealed partial class FleetDirectory
             return page;
         }
         Refresh();
-        if (r.Action == "ships") return ShipReading.Page(ids.Keys.Select(c => Read(c,selected)),r.Offset,r.Name);
+        if (r.Action == "ships")
+        {
+            var page = ShipReading.Page(ids.Keys.Select(c => Read(c,selected)),r.Offset,r.Name);
+            page.CurrentShip = InFront(selected);
+            return page;
+        }
         var ship = Find(r.ShipId);
         if (r.Action == "read_ship")
         {
@@ -267,6 +298,7 @@ internal sealed partial class FleetDirectory
             throw new ArgumentException("Vehicle bounds are outside the placement range.");
         bp.blueprintName = order.Name ?? Label(bp.blueprintName);
         return new ShipDraft(new FleetDesign { Name = bp.blueprintName, Length = Mathf.CeilToInt(size.z),
-            Beam = Mathf.CeilToInt(size.x), Depth = Mathf.CeilToInt(size.y) }, bp, bp.CalculateTotalBlockCount());
+            Beam = Mathf.CeilToInt(size.x), Depth = Mathf.CeilToInt(size.y) }, bp, bp.CalculateTotalBlockCount())
+            { FromFile = order.FileId != null && order.Name == null };
     }
 }

@@ -2,11 +2,15 @@ using FtdMcp.Core;
 using FtdMcp.Host;
 using System.Text.Json;
 
-internal static class PlanChecks
+internal static partial class PlanChecks
 {
     private static void Must(bool value,string reason) { if (!value) throw new Exception(reason); }
-    private sealed class TestPort : ILivePort, ILiveGroupPort, IGroupUndoPort, IIdentityPort, IRecoveryPort, IRemovalPlanner, IAdaptivePort, IEngineeringReview
+    private sealed class TestPort : ILivePort, IIndependentEditPort, ILiveGroupPort, IGroupUndoPort, IIdentityPort, IRecoveryPort, IRemovalPlanner, IAdaptivePort, IEngineeringReview
     {
+        public bool Independent,Wide;
+        public int Interrupt=-1;
+        public double? Supply;
+        public bool CanBatch(EditOp op,EditStep check)=>Independent;
         public int Reviews;
         public void Review(string ship,EditOp[] operations,Reply reply)
         {
@@ -46,6 +50,7 @@ internal static class PlanChecks
             }).ToArray();
         }
         public int Changed=-1;
+        public int Irreversible=-1;
         public bool Recoverable;
         public readonly List<int> Applied=new();
         public readonly HashSet<string> Reversed=new();
@@ -55,20 +60,22 @@ internal static class PlanChecks
             if (op.Cell[2]<UnfundedUntil)
             {
                 SupplyChecks++;
-                return new(){Status="waiting_materials",Reversible=true,Cost=25};
+                return new(){Status="waiting_materials",Reversible=op.Cell[2]!=Irreversible,Cost=25};
             }
             if (op.Cell[2]<SlowUntil)
             {
                 Thread.Sleep(3);
                 return new(){Status="waiting_materials",Reversible=true,Cost=1};
             }
-            return new() { Reversible=true,Status=op.Cell[2]==Changed || op.ExpectedBlock!=null &&
+            return new() { AvailableMaterials=Supply,Cells=!Independent?[]:Wide?[op.Cell,[0,0,op.Cell[2]+1]]:[op.Cell],
+                Reversible=op.Cell[2]!=Irreversible,Status=op.Cell[2]==Changed || op.ExpectedBlock!=null &&
                 op.ExpectedBlock!=FreezeBlock(ship,op)?"invalid":"ready",Cost=1 };
         }
         public EditStep Submit(string ship,EditOp op,string key)
         {
             Sent++;
             Applied.Add(op.Cell[2]);
+            if (op.Cell[2]==Interrupt) return new() { Status="unknown" };
             return new() {Status="pending",Reversible=true};
         }
         public EditStep Verify(string ship,EditOp op,string key)=>new() {
@@ -81,9 +88,14 @@ internal static class PlanChecks
             return new() {Status="reversed"};
         }
         public int? GroupPumpLimit;
+        public Func<EditOp[],bool>? RefuseGroup;
+        public readonly List<(int Size,bool Refused)> Offers=new();
         public bool TrySubmitGroup(string ship,EditOp[] ops,string[] keys,out EditStep[] results,int? maxPumps)
         {
             GroupPumpLimit=maxPumps;
+            bool refused=RefuseGroup?.Invoke(ops)==true;
+            Offers.Add((ops.Length,refused));
+            if (refused) { results=[]; return false; }
             Must(ops.All(o=>o.ExpectedBlock==FreezeBlock(ship,o)),"unfrozen native targets");
             Groups++;
             results=ops.Select((o,i)=>Submit(ship,o,keys[i])).ToArray();
@@ -108,6 +120,7 @@ internal static class PlanChecks
         {
             using var m=new MemoryStream();
             Wire.Write(m,r);
+            Must(m.Length==Wire.PacketSize(r),"size probe disagrees with framed request");
             Must(m.Length<1048576,"transport exceeded");
             m.Position=0;
             return engine.Execute(Wire.Read<Request>(m));
@@ -126,6 +139,104 @@ internal static class PlanChecks
         Must(result.Ok,result.Message);
         return result;
     }
+    public static void IdlePreviews()
+    {
+        var options=LiveOptions.Current;
+        int previous=options.PreviewIdleMinutes;
+        try
+        {
+            options.PreviewIdleMinutes=1;
+            int now=int.MaxValue-30000;
+            var port=new TestPort();
+            var e=new LiveEdits(port,new ReceiptStore(null),()=>now);
+            Reply Prepare(string id,int cell)
+            {
+                var request=R("preview_edit",id);
+                request.Operations=[Op(cell)];
+                var reply=e.Execute(request);
+                Must(reply.Ok && reply.PreviewId!=null,reply.Message);
+                return reply;
+            }
+            Apply(e,Prepare("submitted",0));
+            var stale=Prepare("stale",1);
+            Prepare("reviewed",2);
+            var guest=R("preview_edit","guest");
+            guest.Requester="guest 2";
+            guest.Operations=[Op(20)];
+            Must(e.Execute(guest).PreviewId!=null,"guest preview failed");
+            var before=e.Execute(R("edit_status","capacity")).Capacity;
+            now=unchecked(now+40000);
+            Must(e.Execute(R("verify_edit","reviewed")).Ok,"review failed");
+            now+=21000;
+            // Check the overlay first. Any request would expire previews by itself.
+            Must(e.Ghosts().Any(g=>g.key=="stale/k1"),"preview expired early");
+            e.Tick(100);
+            Must(!e.Ghosts().Any(g=>g.key=="stale/k1"),"idle preview stayed in the overlay");
+            Must(e.Ghosts().Any(g=>g.key=="guest/k20"),"guest proposal expired with local previews");
+            Must(e.Execute(R("edit_status","capacity")).Capacity>before,"idle draft still charged");
+            Must(e.Execute(R("verify_edit","reviewed")).Ok,"review failed to renew draft");
+            var apply=R("apply_edit","stale");
+            apply.PreviewId=stale.PreviewId;
+            apply.ConfirmSession=apply.EditApproved=true;
+            Must(!e.Execute(apply).Ok && !e.Execute(R("verify_edit","stale")).Ok,"expired preview accepted");
+            e.Tick(100);
+            Must(e.Execute(R("verify_edit","submitted")).Receipt?.Status=="verified","submitted work lost");
+            var asked=Prepare("asked",4);
+            var approve=R("apply_edit","asked");
+            approve.PreviewId=asked.PreviewId;
+            now+=50000;
+            Must(!e.Execute(approve).Ok,"unapproved replacement accepted");
+            now+=50000;
+            approve.ConfirmSession=approve.EditApproved=true;
+            Must(e.Execute(approve).Ok,"preview expired while the player was being asked");
+            e.Tick(100);
+            e.Tick(100);
+            Must(e.Execute(R("verify_edit","asked")).Receipt?.Status=="verified","approved preview was not applied");
+            var undo=R("undo_edit","undo");
+            undo.PreviewOnly=true;
+            undo.OriginalId="submitted";
+            Must(e.Execute(undo).Ok,"undo lost");
+
+            Request Part(int index)
+            {
+                var r=R("preview_edit","multipart-idle");
+                r.Part=index;
+                r.Parts=2;
+                r.Operations=[Op(index+3)];
+                return r;
+            }
+            Must(e.Execute(Part(0)).Staged==1,"initial stage failed");
+            var original=e.Execute(Part(1));
+            Must(original.PreviewId!=null,"multipart preview failed");
+            now+=59000;
+            Must(e.Execute(Part(0)).Staged==1,"retry stage failed");
+            now+=2000;
+            Must(e.Execute(Part(1)).PreviewId==original.PreviewId,"matching retry expired between parts");
+            now+=59000;
+            var changed=Part(0);
+            changed.Operations=[Op(10)];
+            Must(!e.Execute(changed).Ok,"changed retry accepted");
+            now+=2000;
+            Must(!e.Execute(R("verify_edit","multipart-idle")).Ok,"changed retry extended preview lifetime");
+
+            port.SlowUntil=100;
+            var slow=R("preview_edit","slow");
+            slow.Operations=Enumerable.Range(5,30).Select(Op).ToArray();
+            Must(e.Execute(slow).Receipt?.Status=="preparing","expected ongoing preparation");
+            now+=61000;
+            e.Tick(500);
+            Must(e.Execute(R("verify_edit","slow")).Ok,"expired during preflight");
+            options.PreviewIdleMinutes=0;
+            now+=120000;
+            e.Tick();
+            Must(e.Execute(R("verify_edit","slow")).Ok,"expiry disabled");
+            options.PreviewIdleMinutes=1;
+            now+=61000;
+            Must(!e.Execute(R("verify_edit","slow")).Ok,"missed expiry between ticks");
+        }
+        finally { options.PreviewIdleMinutes=previous; }
+    }
+
     public static void RejectedPreviewHistory()
     {
         var options=LiveOptions.Current;
@@ -181,7 +292,7 @@ internal static class PlanChecks
         ops[0].Priority=9;
         Reply Send()=>JsonSerializer.Deserialize<Reply>(tools.PreviewEdit("ship",ops,"linked"))!;
         var p=Send();
-        Must(p.Ok && p.Receipt?.Total==360 && p.NextOffset!=null,p.Message);
+        Must(p.Ok && p.Receipt?.Total==360 && p.Display is {DetailUsed:"summary",Returned:0} && p.NextOffset==null,p.Message);
         Must(Send().PreviewId==p.PreviewId && port.Sent==0,"idempotent upload");
         ops[359].Block="Metal";
         Must(!Send().Ok,"accepted a changed final part after a matching first part");
@@ -229,6 +340,66 @@ internal static class PlanChecks
         Must(port.UndoGroups==1 && port.Reversed.Count==stop,"native inverse was not called exactly once");
         Console.WriteLine($"360 targets, {port.Groups-1} grouped calls and {359-port.Applied.Take(359).Distinct().Count()} duplicate writes. Cancellation settled {stop} targets.");
     }
+    public static void GroupRetry()
+    {
+        var options=LiveOptions.Current;
+        var prior=(options.MaxGroup,options.AdaptiveBudget);
+        try
+        {
+            options.AdaptiveBudget=false;
+            options.MaxGroup=32;
+            (TestPort Port,Reply Result,int MostOffers) Run(int count,Func<EditOp[],bool> refuse,Action<LiveEdits,int>? during=null)
+            {
+                var port=new TestPort { RefuseGroup=refuse };
+                var engine=new LiveEdits(port,new ReceiptStore(null));
+                var request=R("preview_edit","swap");
+                request.Operations=Enumerable.Range(0,count).Select(Op).ToArray();
+                Apply(engine,engine.Execute(request));
+                int most=0;
+                for (int i=0;i<600;i++)
+                {
+                    int before=port.Offers.Count;
+                    engine.Tick(1000);
+                    most=Math.Max(most,port.Offers.Count-before);
+                    during?.Invoke(engine,i);
+                    var reply=engine.Execute(R("verify_edit","swap"));
+                    if (reply.Receipt?.Status!="pending") return (port,reply,most);
+                }
+                throw new Exception("Swap stalled");
+            }
+            void Complete((TestPort Port,Reply Result,int MostOffers) run,int count)
+            {
+                Must(run.Result.Receipt?.Counts?["verified"]==count && run.Port.Applied.SequenceEqual(Enumerable.Range(0,count)),
+                    "a refused group lost, repeated or reordered a step");
+                Must(run.MostOffers<=1,"repeated a group search within one frame");
+                var offers=run.Port.Offers;
+                for (int i=1;i<offers.Count;i++)
+                    if (offers[i-1] is {Refused:true,Size:>2} last)
+                        Must(offers[i].Size==(last.Size+1)/2,"did not halve a refused group");
+            }
+
+            // One pair that cannot go together used to send every block before it alone.
+            var pair=Run(64,ops=>ops.Any(o=>o.Cell[2]==30) && ops.Any(o=>o.Cell[2]==31));
+            Complete(pair,64);
+            Must(pair.Result.Timing is {Dispatches:<=8,LargestDispatch:>=16},$"small groups remained: {pair.Result.Timing?.Dispatches}");
+
+            var small=Run(64,ops=>ops.Length>8);
+            Complete(small,64);
+            Must(small.Result.Timing is {Dispatches:<=9,LargestDispatch:8},"a smaller safe group was not used");
+            // The full size is offered again after each dispatch.
+            Must(small.Port.Offers.Count(o=>o.Size==32)>=4,"kept a reduced group size");
+
+            var never=Run(9,_=>true);
+            Complete(never,9);
+            Must(never.Result.Timing is {Dispatches:9,LargestDispatch:1} && never.Port.Groups==0,"no serial fallback");
+
+            // Cancelling between two offers must leave every step unsent.
+            var stopped=Run(64,_=>true,(engine,tick)=>{ if (tick==0) Must(engine.Execute(R("cancel_edit","swap")).Ok,"cancel between offers"); });
+            Must(stopped.Port.Sent==0 && stopped.Result.Receipt?.Counts?["cancelled"]==64,"a retry survived cancellation");
+            Console.WriteLine($"64 swaps with one inseparable pair: {pair.Result.Timing!.Dispatches} dispatches, largest {pair.Result.Timing.LargestDispatch}.");
+        }
+        finally { (options.MaxGroup,options.AdaptiveBudget)=prior; }
+    }
     public static void UploadRecovery()
     {
         var port=new TestPort();
@@ -236,7 +407,7 @@ internal static class PlanChecks
         var tools=new BuilderTools(new Bridge(engine));
         Reply Part(int part)=>JsonSerializer.Deserialize<Reply>(
             tools.PreviewEdit("ship",[Op(part)],"transfer",part:part,parts:3))!;
-        Reply Poll()=>JsonSerializer.Deserialize<Reply>(tools.VerifyEdit("transfer"))!;
+        Reply Poll()=>JsonSerializer.Deserialize<Reply>(tools.VerifyEdit("transfer").GetAwaiter().GetResult())!;
         var original=R("preview_edit","transfer");
         original.Operations=[Op(9)];
         var old=engine.Execute(original);
@@ -275,7 +446,10 @@ internal static class PlanChecks
             engine.Tick(100);
             Must(port.Sent==1,"expected one submitted placement");
             var cancel=R("cancel_edit","cancel");cancel.Revoke=revoke;
-            Must(engine.Execute(cancel).Ok,"cancel failed");
+            cancel.Detail="summary";
+            var stopped=engine.Execute(cancel);
+            Must(stopped.Ok && (revoke || stopped.Display is { Total:4, ExceptionTotal:3, Returned:3 } &&
+                stopped.Receipt?.Counts?["pending"]==1),"cancel failed or hid submitted work");
             var poll=R("verify_edit","cancel");
             var now=engine.Execute(poll).Receipt!;
             Must(now.Counts is {} counts && counts.GetValueOrDefault("cancelled")==3 && counts["pending"]==1,
@@ -416,11 +590,15 @@ internal static class PlanChecks
         Must(port.GroupPumpLimit==1,"plan limit did not reach grouped dispatch");
         undo.OriginalId="large";
         undo.PreviewOnly=true;
+        undo.Detail="auto";
+        var overview=engine.Execute(undo);
+        Must(overview.Display is { DetailUsed:"summary", ReadTool:"undo_edit", Total:360 } &&
+            overview.Display.Eligible+overview.Display.Blocked==360 && port.Reversed.Count==0,"undo totals");
         var reviewed=new HashSet<string>();
         do
         {
             var slice=JsonSerializer.Deserialize<Reply>(new BuilderTools(new Bridge(engine))
-                .UndoEdit("ship","large","reverse",previewOnly:true,offset:undo.Offset))!;
+                .UndoEdit("ship","large","reverse",previewOnly:true,offset:undo.Offset,detail:"full"))!;
             Must(slice.Ok && slice.Receipt!.Offset==reviewed.Count && slice.Receipt.Steps.All(s=>reviewed.Add(s.Key)),
                 "large undo preview repeated the first page");
             if (slice.NextOffset==null) break;
@@ -434,6 +612,41 @@ internal static class PlanChecks
         Must(engine.Execute(undo).Ok,"the preview reserved the operation ID");
     }
 
+    public static void ReviewedReversal()
+    {
+        foreach (bool alreadyReviewed in new[]{false,true})
+        {
+            var port=new TestPort { Irreversible=alreadyReviewed?1:-1 };
+            var edits=new LiveEdits(port,new ReceiptStore(null));
+            var request=R("preview_edit","routine");
+            request.Operations=[new() { Action="configure",Cell=[0,0,1],Settings=new(){["manoeuvre"]="ship"} }];
+            var preview=edits.Execute(request);
+            Must(preview.Receipt!.Steps.Single().Reversible!=alreadyReviewed,"unexpected preview reversibility");
+            Apply(edits,preview);
+            port.Irreversible=1;
+            edits.Tick(100);
+            Must(port.Sent==(alreadyReviewed?1:0),"only an explicitly reviewed installation may run");
+        }
+        var delayed=new TestPort();
+        var queue=new LiveEdits(delayed,new ReceiptStore(null));
+        var unfunded=R("preview_edit","unfunded");
+        unfunded.Operations=[Op(1)];
+        Apply(queue,queue.Execute(unfunded));
+        delayed.Irreversible=1;
+        delayed.UnfundedUntil=2;
+        queue.Tick(100);
+        Must(queue.Execute(R("verify_edit","unfunded")).Receipt!.Steps.Single().Status=="skipped" &&
+            delayed.Sent==0,"waiting for materials must not discard reviewed reversibility");
+
+        var group=new TestPort();
+        var engine=new LiveEdits(group,new ReceiptStore(null));
+        var replace=R("preview_edit","replacement");
+        replace.Operations=[Op(1),Op(2)];
+        Apply(engine,engine.Execute(replace));
+        group.Irreversible=2;
+        for(int i=0;i<4;i++) engine.Tick(100);
+        Must(group.Applied.SequenceEqual([1]),"a grouped sibling lost safe reversal after preview");
+    }
     public static void DependencyIdentity()
     {
         var port=new TestPort();
@@ -620,9 +833,11 @@ internal static class PlanChecks
         var path=Path.GetTempFileName();
         try
         {
-            File.WriteAllText(path,"{\"FrameBudgetMs\":4,\"PageSize\":16}");
+            File.WriteAllText(path,"{\"FrameBudgetMs\":4,\"PageSize\":16,\"PreviewIdleMinutes\":0}");
             var cfg=LiveOptions.Load(path);
-            Must(cfg is {FrameBudgetMs:4,PageSize:16,MaxGroup:32,Warning:null},cfg.Warning??"options");
+            Must(cfg is {FrameBudgetMs:4,PageSize:16,MaxGroup:32,PreviewIdleMinutes:0,Warning:null},cfg.Warning??"options");
+            File.WriteAllText(path,"{\"PreviewIdleMinutes\":1441}");
+            Must(LiveOptions.Load(path) is {Warning:not null,PreviewIdleMinutes:30},"invalid preview timeout");
             File.WriteAllText(path,"{\"FrameBudgetMs\":999}");
             Must(LiveOptions.Load(path).Warning!=null,"invalid budget");
         }

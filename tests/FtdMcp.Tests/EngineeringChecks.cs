@@ -114,7 +114,7 @@ internal static class EngineeringChecks
                     Block="Metal block", Cell=[0,0,i], Status="verified", Reversible=false, Cost=0 }).ToArray() } };
         var tools=new BuilderTools(new TestBridge(response));
         var full=JsonSerializer.SerializeToUtf8Bytes(response);
-        string compact=tools.VerifyEdit("sample");
+        string compact=tools.VerifyEdit("sample").GetAwaiter().GetResult();
         int size=System.Text.Encoding.UTF8.GetByteCount(compact);
         Console.WriteLine($"80-step receipt bytes, default {full.Length} and compact {size}.");
         if (size>=full.Length || !compact.Contains("\"Reversible\":false") || !compact.Contains("\"Cost\":0") ||
@@ -125,5 +125,15 @@ internal static class EngineeringChecks
         if (response.DataJson==null || data.RootElement.TryGetProperty("DataJson",out _) ||
             data.RootElement.GetProperty("Data").GetProperty("Nested")[0].ValueKind!=JsonValueKind.Null)
             throw new Exception("Native data did not round-trip.");
+        foreach (var native in new[]{"null","false","[null,1,2.25]","\"a\\\"b\""})
+        {
+            response.DataJson=native;
+            using var doc=JsonDocument.Parse(tools.WatchShip("ship"));
+            if (doc.RootElement.GetProperty("Data").GetRawText()!=native)
+                throw new Exception("Lost native JSON value "+native);
+        }
+        response.DataJson="true, \"Ok\":false";
+        try { tools.WatchShip("ship"); throw new Exception("Invalid native data accepted."); }
+        catch (JsonException) { }
     }
 }

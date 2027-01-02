@@ -1,4 +1,4 @@
-# FtD MCP 0.7.0 · Commission a live vessel
+# FtD MCP 0.8.0 · Commission a live vessel
 
 Use `list_ships` to select the unique live `shipId`. Two ships can have the same name. Run `list_resources` and `commission_ship` before installing a system. They show what the vessel can supply and which controls, links or systems need attention. All 17 new tools below use MCP. F8 continues to handle the existing voice commands and approval flow.
 
@@ -30,7 +30,7 @@ Pass this example to `design_brief` after checking the deck layer and ladder coo
 
 - Read the current brief before using `set`, which replaces it in full. Use `clear` to detach it. To copy a brief, call `design_brief` on the destination with `mode="copy"` and `sourceShipId`. Check dimensions and passage coordinates on the copy.
 - Main-grid `fixedLength`, `fixedBeam`, `maxPumps` and `clearCells` constrain MCP edits. These checks use the live envelope including equipment. Other goals guide the agent through warnings and commissioning. Human edits in the game remain possible. Check walkability, hull shape and coverage yourself.
-- To keep a brief across sessions, use `save_blueprint` with an approved fresh name and `confirmSave=true`. Check the reply for a successful brief save. The companion data is local to the blueprint path, timestamp and length under `%LOCALAPPDATA%\FtdMcp\briefs`. After spawning the saved ship, use `list_blueprints` and call `design_brief` on the new live ID with `mode="load"` and the current `fileId`. Moving or editing a blueprint can invalidate that association. Presets remain unchanged.
+- To keep a brief across sessions, use `save_blueprint` with `confirmSave=true`. It saves over the current design unless you pass a fresh name. Check the reply for a successful brief save. The companion data is local to the blueprint path, timestamp and length under `%LOCALAPPDATA%\FtdMcp\briefs`. After spawning the saved ship, use `list_blueprints` and call `design_brief` on the new live ID with `mode="load"` and the current `fileId`. Moving or editing a blueprint can invalidate that association. Presets remain unchanged.
 
 ## Plan and inspect
 
@@ -59,6 +59,6 @@ MCP replies omit absent optional fields. Check for a value before reading an opt
 
 Capture a healthy reference **before** combat with `restore_design`, `mode="capture"` and `confirmSnapshot=true`. Keep the returned `snapshotId`. Each reference covers one grid with up to 32,000 live anchors. Only the latest six captures remain in the session.
 
-Use `inspect_damage` with the snapshot ID and repeat `assess_repair` after several simulation seconds to see net recovery. Ongoing hits can conceal repair work. Leave blocks queued for native repair to the game.
+Use `inspect_damage` with the snapshot ID and repeat `assess_repair` after several simulation seconds to see net recovery. Missing blocks retain their captured material and structural classification for selection filters, including customized blocks that cannot be restored automatically. Ongoing hits can conceal repair work. Leave blocks queued for native repair to the game.
 
 Use `restore_design` with `mode="plan"` and the same snapshot ID. The planner excludes verified MCP removals and replacements, occupied cells, native wreckage and unsupported components. An empty cell marked `missing_unknown` could reflect a manual edit. Review those cells individually. Only approved placements of simple structure go through the usual edit workflow. Recapture a healthy reference after intentional design changes.

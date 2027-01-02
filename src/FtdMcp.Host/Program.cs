@@ -1,11 +1,5 @@
 using FtdMcp.Core;
 using FtdMcp.Host;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Http;
 
 if (args is ["--version"])
 {
@@ -28,42 +22,36 @@ if (args.FirstOrDefault() == "pack" && args.Length <= 3)
     catch (Exception e) { Console.Error.WriteLine(e.Message); Environment.ExitCode = 1; }
     return;
 }
+// Windows can rename a running single-file bundle. .NET may still need to
+// reopen that path for a dependency at its original offset after discovery.
+using var bundle = OperatingSystem.IsWindows() && Environment.ProcessPath is string path &&
+    !string.Equals(Path.GetFileName(path), "dotnet.exe", StringComparison.OrdinalIgnoreCase)
+    ? File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read) : null;
+if (args.Contains("--shared") || args.Contains("--shared-worker"))
+{
+    if (args is not (["mcp","--shared"] or ["mcp","--shared","--demo"] or
+                     ["mcp","--shared-worker"] or ["mcp","--shared-worker","--demo"]))
+    {
+        Console.Error.WriteLine("Use ftdmcp mcp --shared [--demo].");
+        Environment.ExitCode=1;
+        return;
+    }
+    try { await SharedHost.Run(args[1]=="--shared-worker",args.Length==3); }
+    catch (Exception ex) { Console.Error.WriteLine(ex.Message); Environment.ExitCode=1; }
+    return;
+}
 if (args.Contains("--help") || args.Any(arg => arg is not ("mcp" or "--http" or "--demo" or "--voice" or "--speak")))
 {
-    Console.WriteLine("ftdmcp [--demo] [--voice] [--speak]   |   ftdmcp mcp [--http] [--demo]");
+    Console.WriteLine("ftdmcp [--demo] [--voice] [--speak]   |   ftdmcp mcp [--http | --shared] [--demo]");
     Console.WriteLine("ftdmcp pack [game-directory [output-directory]]");
     Console.WriteLine("ftdmcp install   |   Install this release's mod after the game is closed");
     Console.WriteLine("ftdmcp --version");
     return;
 }
 IBuilder bridge = args.Contains("--demo") ? new DemoClient() : new LocalClient();
-if (args.Contains("--http"))
+if (args.Contains("--http") || args.Contains("mcp"))
 {
-    var builder = WebApplication.CreateSlimBuilder();
-    builder.WebHost.ConfigureKestrel(k => k.Listen(System.Net.IPAddress.Loopback, 26865));
-    builder.Services.AddSingleton(bridge);
-    builder.Services.AddMcpServer().WithHttpTransport().WithTools<BuilderTools>().WithBuilderContract();
-    var app = builder.Build();
-    app.Use(async (context, next) =>
-    {
-        if (context.Request.Host.Host is not ("127.0.0.1" or "localhost") || context.Request.Headers.ContainsKey("Origin"))
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return;
-        }
-        await next();
-    });
-    app.MapMcp("/mcp");
-    await app.RunAsync();
-    return;
-}
-if (args.Contains("mcp"))
-{
-    var server = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
-    server.Logging.AddConsole(c => c.LogToStandardErrorThreshold = LogLevel.Trace);
-    server.Services.AddSingleton(bridge);
-    server.Services.AddMcpServer().WithStdioServerTransport().WithTools<BuilderTools>().WithBuilderContract();
-    await server.Build().RunAsync();
+    await McpHost.RunAsync(bridge, args.Contains("--http"));
     return;
 }
 

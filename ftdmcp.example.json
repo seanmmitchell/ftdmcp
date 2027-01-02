@@ -1,10 +1,12 @@
 {
   "FrameBudgetMs": 2,
   "VerificationTimeoutMs": 15000,
+  "PreviewIdleMinutes": 30,
   "PageSize": 24,
   "HistoryLimit": 96,
   "MaxGroup": 32,
   "PlanMemoryMiB": 96,
+  "ResponseKiB": 32,
   "AdaptiveBudget": true,
   "CompactProgress": false
 }

@@ -40,7 +40,8 @@ public static class Voice
         var fleet = new GrammarBuilder { Culture = culture };
         fleet.Append(new Choices("build a new sleek", "build a new armored", "build a new fast",
             "build a sleek", "build an armored", "build a fast"));
-        fleet.Append(new Choices("corvette", "frigate", "destroyer", "cruiser", "battleship"));
+        var classes = Catalog.Designs.Select(d => d.Class).Distinct().ToArray();
+        fleet.Append(new Choices(classes));
         var adjust = new GrammarBuilder { Culture = culture };
         adjust.Append("make it");
         adjust.Append(new Choices("longer", "shorter", "wider", "narrower"));
@@ -49,7 +50,7 @@ public static class Voice
         group.Append(new Choices("two","three","four"));
         group.Append("new",0,1);
         group.Append(new Choices("sleek","armored","fast"));
-        group.Append(new Choices("corvettes","frigates","destroyers","cruisers","battleships"));
+        group.Append(new Choices(classes.Select(c => c + "s").ToArray()));
         var revise = new GrammarBuilder { Culture = culture };
         revise.Append("make ship");
         revise.Append(new Choices("one","two","three","four"));

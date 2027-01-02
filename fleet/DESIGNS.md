@@ -1,10 +1,12 @@
-# Fifteen starter ships
+# Eighteen starter ships
 
 Try **“Build a new sleek cruiser”** to start with **Mistral**. Its low, narrow bridge leaves room for a walkway on both sides. A 9 m pad sits aft, with 9 m and 7 m pads forward. Try widening the bridge wings by one block on each side, then walk the deck to check clearance before adding another level.
 
+These names label the starting designs. Each ship you build from one gets its own name.
+
 Use a style and a class to choose a starting shape. Each ship leaves room for your own equipment. The pad sizes mark space on deck. Check the available depth before cutting through a deck for a module. Test the fitted propulsion, power and controls along with flotation, trim and turning in Designer. Style names describe design intent. Speed and protection depend on how you finish the ship.
 
-Open the [interactive gallery](gallery.html) to compare the sloped sides and bow, then inspect sections through the machinery and helm. Each working copy has an aft wheelhouse opening, two metres of headroom, a helm seat and a manual controller. Open the hatch and use the ladder to reach the aisle between the two fuel engines. There are two fuel boxes. Material availability comes from the game. A rudder and 2, 4, 6, 10 or 16 propellers are fitted in ascending class order.
+Open the [interactive gallery](gallery.html) to compare the sloped sides and bow, then inspect sections through the machinery and helm. Each working copy has an aft wheelhouse opening, two metres of headroom, a helm seat and a manual controller. Open the hatch and use the ladder to reach the aisle between the two fuel engines. There are two fuel boxes. Material availability comes from the game. All ships have a rudder. Surface ships carry 2, 4, 6, 10 or 16 propellers in ascending class order.
 
 ## Choose a hull
 
@@ -31,11 +33,20 @@ Dimensions are length × beam × keel-to-deck depth in metres. Pad diameters run
 | Battleship | Sleek | Tempest | 145 × 25 × 10 | 11, 13, 13, 9 | Add a terraced upper deck that follows the bow. |
 | Battleship | Armored | Obsidian | 155 × 31 × 12 | 15, 15, 15, 11 | Reserve vertical access beneath all four pads. |
 | Battleship | Fast | Peregrine | 165 × 25 × 10 | 13, 11, 9, 7 | Test the stern layout before adding bow weight. |
+| Submarine | Sleek | Bora | 69 × 9 × 8 | 3 | Fit a survey sensor ahead of the sail. |
+| Submarine | Armored | Flint | 83 × 13 × 10 | 5, 5 | Balance equipment across the two pads. |
+| Submarine | Fast | Dipper | 57 × 9 × 8 | 3 | Try a low cargo bay under the forward pad. |
+
+## Try a submarine
+
+Say **“Build a new sleek submarine”** or use `sleek-submarine`, `armored-submarine` or `fast-submarine` with `preview_ship`. Each has a rounded hull, a narrow sail, two stern screws and two pairs of vertical propellers under the hull. Keep the water below both pairs clear.
+
+These are manual starters without automatic depth hold. On a live copy, use [`configure_vehicle`](../docs/VEHICLES.md#select-a-vehicle-profile) with `vehicleProfile: "submarine"` and `tuning: {}` to review the full-axis helm and drive settings. Check the proposed edits before applying them. Close the hatch, adjust the pump for near-neutral buoyancy and test diving and surfacing with seabed clearance. Use `commission_ship` with the same profile to check all four vertical drives and measure depth changes.
 
 ## Make a personal variant
 
-Each preview starts from a copy. Use “Make it longer” for 10 m more length or “Make it wider” for 2 m more beam. The reverse commands are “Make it shorter” and “Make it narrower”. Check the pad sizes after resizing. Once you say “Build it”, point at your ship, press B and save your changes in Designer under a new name. The next request for the same style and class starts from the same baseline.
+Each preview starts from a copy. Use “Make it longer” for 10 m more length or “Make it wider” for 2 m more beam. The reverse commands are “Make it shorter” and “Make it narrower”. Check the pad sizes after resizing. Once you say “Build it”, point at your ship, press B and save your changes in Designer. The next request for the same style and class starts from the same baseline.
 
-To compare two variants, say “Build two sleek frigates” and then “Make ship two longer”. Use the [MCP workflow](../README.md#iterate-with-mcp) to compare different classes, bring in a saved blueprint or duplicate one of your live ships before editing.
+To compare two variants, say “Build two sleek frigates” and then “Make ship two longer”. Use the [MCP workflow](../docs/USAGE.md#iterate-with-mcp) to compare different classes, bring in a saved blueprint or duplicate one of your live ships before editing.
 
 Each starter has one air pump and a metal bottom. Hulls at least 7 m deep also have a lead keel. Leave the pump in contact with the interior air when adding equipment. Check for flooding after cutting through the deck. If the ship lists, compare port and starboard loads. For excessive roll, try moving heavy components lower. Check trim and stability again in waves before adding active controls.

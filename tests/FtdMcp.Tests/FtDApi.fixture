@@ -11,6 +11,8 @@ using BrilliantSkies.DataManagement.Vars;
 using NetInfrastructure;
 using BrilliantSkies.Ftd.Avatar.Build;
 using BrilliantSkies.Ftd.Planets.Instances;
+using BrilliantSkies.Ai;
+using BrilliantSkies.Ai.Modules.Manoeuvre.Examples.Ftd;
 
 namespace BrilliantSkies.Modding
 {
@@ -122,7 +124,8 @@ public class Basics
     public Dictionary<Vector3i,Block> Cells=new Dictionary<Vector3i,Block>();
     public Block GetBlockViaLocalPosition(Vector3i p) => Cells.TryGetValue(p,out var b) ? b : null;
     public Block GetBlockViaLocalPosition(int x,int y,int z) => default;
-    public Block GetAliveBlockViaLocalPosition(int x,int y,int z) => default;
+    public Block GetAliveBlockViaLocalPosition(int x,int y,int z) =>
+        GetBlockViaLocalPosition(new Vector3i(x,y,z)) is { IsAlive:true, IsDeleted:false } b ? b : null;
     public SubConstruct GetSubConstructableViaLocalPosition(Vector3i p) => default;
     public Vector3i GetMin() => default;
     public Vector3i GetMax() => default;
@@ -144,7 +147,8 @@ public class SubConstruct : AllConstruct
     public Quaternion SpawnedLocalRotation;
 }
 public class ObjectId { public int Id; }
-public class Force { public MaterialInfo Material; public MainConstruct C; public bool IsInPlay; public ObjectId Id, FactionId; }
+public class ForceMothershipAndDrone { public List<Force> Drones=new(); public IEnumerable<Force> AllDrones() => Drones; }
+public class Force { public ForceMothershipAndDrone MothershipAndDrone=new(); public MaterialInfo Material; public MainConstruct C; public bool IsInPlay; public ObjectId Id, FactionId; public void ChangeNameAndFlowDown(string name) => C.blueprintName=name; }
 public class ForceManager
 {
     public static ForceManager Instance;
@@ -158,6 +162,13 @@ public class ForceManager
         var ship=new MainConstruct { Team=GAME_STATE.MyTeam };
         ship.Force=new Force { Id=new ObjectId { Id=7 },C=ship,IsInPlay=true };
         Instance=new ForceManager { forces=new List<Force>{ship.Force} };
+        return ship;
+    }
+    public static MainConstruct Join(ObjectId id,Creator creator,string name,int version)
+    {
+        var ship=new MainConstruct { Team=GAME_STATE.MyTeam,CreatorDetails=creator,blueprintName=name,Version=version,TestBlocks=100 };
+        ship.Force=new Force { Id=id,C=ship,IsInPlay=true };
+        Instance.forces.Add(ship.Force);
         return ship;
     }
     public static void Rebind(MainConstruct ship) => ship.Force.Id.Id++;
@@ -188,7 +199,12 @@ public class MainConstruct : AllConstruct
     public BoardSection GetBoardSection() => default;
     public Force Force;
     public Force GetForce() => Force;
-    public string GetBlueprintName() => "";
+    public string blueprintName="";
+    public int Version, TestBlocks=1;
+    public bool designChanged { get; set; }
+    public string GetBlueprintName() => blueprintName;
+    public int GetBlueprintVersion() => Version;
+    public void NotifySaved(string name) { if (designChanged) { designChanged=false; Version++; } blueprintName=name; }
     public MainConstruct iBlockTypeStorage, PowerUsageCreationAndFuelRestricted;
     public Store<Block> ControllerStore, ChairStore, FuelEngineStore, AllAmmoControllersStore, ElectricEngineStore, SimpleCannonStore;
     public Store<PropulsionModule> PropulsionStore;
@@ -210,7 +226,7 @@ public class MainConstruct : AllConstruct
 public class Store<T>
 {
     public int Count;
-    public List<T> CopyToList() => default;
+    public List<T> CopyToList() => new List<T>();
     public T GetBlock(int i) => default;
     public Block GetBlockAsBlock(int i) => default;
 }
@@ -233,7 +249,11 @@ public class PropulsionModule
     public float PlacementForceFraction, NominalMaxForce;
     public Vector3 ThrusterThrustVector;
 }
-public class Propeller : BlockWithPropulsion { public float FractionOfNominalThrustCurrentlyAvailable; }
+public class Propeller : BlockWithPropulsion, BrilliantSkies.DataManagement.DataOwnerInterfaces.ISaveableDataOwner
+{
+    public float FractionOfNominalThrustCurrentlyAvailable;
+    public BrilliantSkies.DataManagement.Serialisation.SuperSaver SaveRented() => new();
+}
 public class CommonPropulsionBlock : Block { public PropulsionSettings Propulsion; public Vector3 LocalInHullPropulsionActualForwards; }
 public class BlockWithPropulsion : CommonPropulsionBlock { public float MaxThrust; }
 public class DriveWheel : BlockWithPropulsion { public bool IsGrounded; }
@@ -301,9 +321,11 @@ public class Blueprint
 {
     public List<Blueprint> SCs;
     public int PersistentSubObjectIndex;
-    public Quaternion[] GetBLRAsQuaternions()=>default;
+    public Quaternion[] GetBLRAsQuaternions()=>new Quaternion[BLP.Length];
     public Blueprint CSI;
-    public int CalculateTotalBlockCount() => 0;
+    public int CalculateTotalBlockCount() => TotalBlockCount;
+    public int blueprintVersion;
+    public bool TestDrones, designChanged;
     public bool IsSubConstructable() => false;
     public int MaterialProcurement0To100;
     public Blueprint() {}
@@ -371,6 +393,19 @@ namespace BrilliantSkies.Ftd.Modes.Common.LoadSaveUis
             object team, bool intoChair, bool slowBuild, bool creative) {}
     }
 }
+namespace BrilliantSkies.Ftd.Avatar
+{
+    public enum FindingReference { None, Avatar, Camera, CameraCursor }
+    public interface I_All_bConstructableSelector { MainConstruct Get_LookC_CloseC(FindingReference reference); }
+    public interface I_All_cInterface { I_All_bConstructableSelector Get_I_All_ConstructableSelector(); }
+    public class ClientInterface : I_All_cInterface, I_All_bConstructableSelector
+    {
+        public static MainConstruct Nearest;
+        public static I_All_cInterface GetInterface() => new ClientInterface();
+        public I_All_bConstructableSelector Get_I_All_ConstructableSelector() => this;
+        public MainConstruct Get_LookC_CloseC(FindingReference reference) => reference==FindingReference.Camera ? Nearest : null;
+    }
+}
 namespace BrilliantSkies.Ftd.Avatar.Build
 {
     public class SavedSubObject { public SavedSubObject(Blueprint data) {} }
@@ -409,45 +444,86 @@ namespace BrilliantSkies.Core.Widgets
 }
 namespace BrilliantSkies.Core.Constants
 {
-    public class Get { public static Get ProfilePaths; public string ConstructsDir() => ""; }
+    public class Get { public static Get ProfilePaths=new Get(); public static string Dir=""; public string ConstructsDir() => Dir; }
 }
 namespace BrilliantSkies.Core.FilesAndFolders
 {
     public class BaseFolder<T>
     {
         public bool IsReadOnly;
-        public T CreateFile(string name) => default;
-        public System.Collections.Generic.IEnumerable<T> GetFiles(bool asyncLoad) => default;
-        public System.Collections.Generic.IEnumerable<BaseFolder<T>> GetFolders() => default;
+        public string Dir="";
+        public Func<string,T> Open;
+        public T CreateFile(string name) => Open(System.IO.Path.Combine(Dir,name+".blueprint"));
+        public System.Collections.Generic.IEnumerable<T> GetFiles(bool asyncLoad)
+        { foreach (var f in System.IO.Directory.GetFiles(Dir,"*.blueprint")) yield return Open(f); }
+        public System.Collections.Generic.IEnumerable<BaseFolder<T>> GetFolders()
+        { foreach (var d in System.IO.Directory.GetDirectories(Dir)) yield return new BaseFolder<T> { Dir=d,Open=Open }; }
     }
 }
 namespace Assets.Scripts
 {
-    public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones) => default; }
+    public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones)
+    {
+        var bp=DriveFixture.DriveCopy();
+        bp.blueprintName=c.blueprintName; bp.blueprintVersion=c.Version; bp.TotalBlockCount=c.TestBlocks;
+        bp.TestDrones=drones; bp.designChanged=c.designChanged;
+        return bp;
+    } }
 }
 namespace Assets.Scripts.Persistence
 {
     public static class GameFolders
     {
-        public static BrilliantSkies.Core.FilesAndFolders.BaseFolder<BlueprintFile> GetPlayerBlueprintFolderOnly() => default;
+        public static BrilliantSkies.Core.FilesAndFolders.BaseFolder<BlueprintFile> GetPlayerBlueprintFolderOnly() =>
+            new BrilliantSkies.Core.FilesAndFolders.BaseFolder<BlueprintFile> { Dir=BrilliantSkies.Core.Constants.Get.Dir,Open=p=>new BlueprintFile(p) };
     }
-    public class BlueprintFileModelHelp { public static BlueprintFileModel GenerateBlueprintFileModel(Blueprint bp,string n)=>default; }
-    public class BlueprintFileModel { public int SavedTotalBlockCount; }
-    public class Source { public bool SaveData(BlueprintFileModel m,int f,int p)=>false; public void Refresh() {} }
+    public class BlueprintFileModelHelp { public static BlueprintFileModel GenerateBlueprintFileModel(Blueprint bp,string n)
+        { bp.blueprintName=n; return new BlueprintFileModel { SavedTotalBlockCount=bp.TotalBlockCount,Blueprint=bp }; } }
+    public class BlueprintFileModel { public int SavedTotalBlockCount; public Blueprint Blueprint; }
+    // Files hold "version|blocks|drones", then any block data. Saving copies an existing file to _backup first, as FtD does.
+    public class Source
+    {
+        public string Path;
+        public static bool Fail;
+        public bool SaveData(BlueprintFileModel m,int f,int p)
+        {
+            if (Fail && System.IO.File.Exists(Path)) return false;
+            if (System.IO.File.Exists(Path)) System.IO.File.Copy(Path,Path+"_backup",true);
+            System.IO.File.WriteAllText(Path,m.Blueprint.blueprintVersion+"|"+m.SavedTotalBlockCount+"|"+m.Blueprint.TestDrones+(m.Blueprint.designChanged?"|changed":"")+
+                (m.Blueprint.BlockData.Length>0?"|data:"+Convert.ToBase64String(m.Blueprint.BlockData):""));
+            return true;
+        }
+        public void Refresh() {}
+    }
     public class BlueprintFile
     {
         public Source FileSource;
-        public bool Corrupt, MadeByReforged, Exists;
+        public bool Corrupt, MadeByReforged;
+        public bool Exists => System.IO.File.Exists(FileSource.Path);
         public string Name;
-        public int BlockCount;
+        public int BlockCount, Version;
+        public BlueprintFile(string path)
+        {
+            FileSource=new Source { Path=path };
+            Name=System.IO.Path.GetFileNameWithoutExtension(path);
+            if (Exists) Version=int.Parse(System.IO.File.ReadAllText(path).Split('|')[0]);
+        }
         public int GetAlternativeSourceId() => -1;
-        public string TempGetFilePath() => "";
-        public Blueprint Load(bool imposeName) => default;
+        public string TempGetFilePath() => FileSource.Path;
+        public bool Save(Blueprint bp) => FileSource.SaveData(BlueprintFileModelHelp.GenerateBlueprintFileModel(bp,Name),0,0);
+        public Blueprint Load(bool imposeName)
+        {
+            var parts=System.IO.File.ReadAllText(FileSource.Path).Split('|');
+            var bp=DriveFixture.DriveCopy();
+            bp.blueprintName=Name; bp.blueprintVersion=int.Parse(parts[0]); bp.TotalBlockCount=int.Parse(parts[1]);
+            bp.BlockData=++DriveFixture.Reads==DriveFixture.CorruptAt ? new byte[]{99} : DriveFixture.SavedData(FileSource.Path);
+            return bp;
+        }
     }
 }
 namespace Newtonsoft.Json
 {
-    public static class JsonConvert { public static string SerializeObject(object value) => default; public static T DeserializeObject<T>(string json)=>default; }
+    public static class JsonConvert { public static string SerializeObject(object value) => System.Text.Json.JsonSerializer.Serialize(value); public static T DeserializeObject<T>(string json)=>default; }
 }
 namespace BrilliantSkies.Core { public static class Net { public static bool IsClient, IsConnected, IsServer; } }
 namespace NetInfrastructure
@@ -544,7 +620,8 @@ public enum BlockMaterial { Metal, Alloy, Wood, HeavyArmour, Stone, Glass, Lead,
 public class ArmorRefitVariants
 {
     public static ArmorRefitVariants FromLoadedItems() => new ArmorRefitVariants();
-    public int MaterialOf(ItemDefinition item) => -1;
+    public int MaterialOf(ItemDefinition item) => item.ComponentId.Name=="Metal Beam" ? 0 :
+        item.ComponentId.Name=="Alloy Beam" ? 1 : -1;
 }
 public class ArmorRefitRequest
 {
@@ -932,8 +1009,165 @@ public class Block
     public bool AccessibleSupportedFromArrayDirection(Vector3i dir,out bool support,bool check)
     { support=false;return true; }
 }
+public static class DriveFixture
+{
+    // The drive save test can corrupt any one readback while leaving the
+    // reported block count unchanged.
+    public static int Reads,CorruptAt;
+    public static byte[] SavedData(string path)
+    {
+        var last=System.IO.File.ReadAllText(path).Split('|')[^1];
+        return last.StartsWith("data:") ? Convert.FromBase64String(last.Substring(5)) : Array.Empty<byte>();
+    }
+    public static void Large(MainConstruct ship)
+    {
+        var list=ship.AllBasicsRestricted.AliveAndDead.Blocks;
+        var filler=new Block();
+        while (list.Count<=200000) list.Add(filler);
+    }
+    public static MainConstruct Drives()
+    {
+        var ship=new MainConstruct { IsMain=true,AllSubConstructsPerIndex=new(),CreatorDetails=new(){IsMine=true} };
+        ship.AllBasicsRestricted=new Basics { AllSubconstructsBelowUs=new(), AliveAndDead=new(){Blocks=new()} };
+        return ship;
+    }
+    public static SubConstruct Child(MainConstruct ship,int index)
+    {
+        var child=new SubConstruct { Main=ship,PersistentSubConstructIndex=index,
+            AllBasicsRestricted=new Basics { AllSubconstructsBelowUs=new(), AliveAndDead=new(){Blocks=new()} } };
+        ship.AllSubConstructsPerIndex.Add(child);
+        ship.AllBasicsRestricted.AllSubconstructsBelowUs.Add(child);
+        return child;
+    }
+    public static void Dock(MainConstruct ship,MainConstruct drone)
+    {
+        ship.Force??=new Force { C=ship };
+        drone.Force??=new Force { C=drone };
+        ship.Force.MothershipAndDrone.Drones.Add(drone.Force);
+    }
+    // FtD appends docked drones after the ship's own child grids and numbers each vehicle's grids from 1.
+    public static Blueprint DroneCopy()
+    {
+        Blueprint Grid(int index) { var bp=DriveCopy(); bp.PersistentSubObjectIndex=index; return bp; }
+        var ship=DriveCopy();
+        var drone=Grid(1);
+        drone.SCs=new List<Blueprint>{Grid(1)};
+        ship.SCs=new List<Blueprint>{Grid(1),drone};
+        return ship;
+    }
+    public static byte[] PartData(Blueprint ship,bool drone) =>
+        (drone ? ship.SCs[1].SCs[0] : ship.SCs[0]).BlockData;
+    public static Propeller Drive(AllConstruct ship,int x)
+    {
+        var p=new Vector3i(x,0,0);
+        var drive=new Propeller { IsAlive=true,LocalPosition=p,ParentConstruct=ship,itemNumber=10+x };
+        ship.AllBasicsRestricted.Cells[p]=drive;
+        ship.AllBasicsRestricted.AliveAndDead.Blocks.Add(drive);
+        return drive;
+    }
+    public static void LoseDrive(MainConstruct ship,Propeller drive,bool deleted)
+    {
+        ship.AllBasicsRestricted.Cells.Remove(drive.LocalPosition);
+        drive.IsAlive=false;
+        drive.IsDeleted=deleted;
+    }
+    public static Blueprint DriveCopy() => new Blueprint { BlockIds=new[]{10,11},
+        BLP=new[]{new Vector3(0,0,0),new Vector3(1,0,0)},BLR=new[]{0,0},BlockData=Array.Empty<byte>() };
+}
 public static class RemovalFixture
 {
+    public static MainConstruct WithRoutines()
+    {
+        var ship=LiveBridge();
+        var old=At(ship,0,0);
+        var pack=new AiMasterPack { Movement=new(), Firing=new(), SelectedBehaviourId=new(),
+            SelectedManoeuvreId=new(){Us=11}, Adjustments=new(), PackagesNotBeingRemoved=new()
+            {
+                new LandManoeuvre { UniqueId=11,RoutineType=AiRoutineType.Manoeuvre },
+                new ShipManoeuvre { UniqueId=12,RoutineType=AiRoutineType.Manoeuvre }
+            } };
+        foreach(var field in pack.Adjustments.GetType().GetFields())
+            field.SetValue(pack.Adjustments,Activator.CreateInstance(field.FieldType));
+        ship.AllBasics.Cells[old.LocalPosition]=new AIMainframe { Pack=pack,ParentConstruct=ship,
+            LocalPosition=old.LocalPosition,LocalPositions=old.LocalPositions,LocalPositionsCount=1,
+            IsAlive=true,CurrentHealth=10,MaximumHealth=10,IdSet=old.IdSet,item=old.item };
+        return ship;
+    }
+
+    public static void ChangeInactive(MainConstruct ship,uint replacement)
+    {
+        var routines=((AIMainframe)At(ship,0,0)).Pack.PackagesNotBeingRemoved;
+        routines.RemoveAt(1);
+        if (replacement==12)
+            routines.Add(new LandManoeuvre {UniqueId=12,RoutineType=AiRoutineType.Manoeuvre});
+        else if (replacement!=0)
+            routines.Add(new ShipManoeuvre {UniqueId=replacement,RoutineType=AiRoutineType.Manoeuvre});
+    }
+
+    public static void Damage(MainConstruct ship)
+    {
+        At(ship,0,0).CurrentHealth=4;
+        At(ship,4,0).IsAlive=false;
+        var gone=At(ship,8,0);
+        gone.IsDeleted=true;
+        foreach (var p in gone.LocalPositions) ship.AllBasics.Cells.Remove(p);
+    }
+
+    public static MainConstruct Beams()
+    {
+        var ship=LiveBridge();
+        var item=ship.Item;
+        item.ComponentId.Name="Metal Beam";
+        item.SizeInfo.ArrayPositionsUsed=4;
+        item.Weight=8;
+        var alloy=BrilliantSkies.Modding.Configured.i.Get<BrilliantSkies.Modding.Containers.ModificationComponentContainerItem>().Components[1];
+        alloy.ComponentId.Name="Alloy Beam";
+        alloy.SizeInfo.ArrayPositionsUsed=4;
+        alloy.ExtraSettings.StructuralComponent=true;
+        item.Cost=new ResourcePacket { Material=24 };
+        ship.PowerUsageCreationAndFuelRestricted=ship.iBlockTypeStorage=ship;
+        ship.PropulsionStore=new Store<PropulsionModule>();
+        ship.FuelEngineStore=ship.SimpleCannonStore=new Store<Block>();
+        ship.MainframeStore=new Store<AIMainframe>();
+        ship.DetectionComponents=new Store<Sensor>();
+        ship.LocalWeaponControllerStore=new Store<BrilliantSkies.Blocks.Ai.WeaponControl.AiWeaponControlBlock>();
+        ship.StorageRestricted=new Storage { Ammo=new Storage() };
+        var child=new SubConstruct { Main=ship, PersistentSubConstructIndex=42, AllBasicsRestricted=new Basics(),
+            DecorationsRestricted=new Decorations() };
+        child.AllBasics=child.AllBasicsRestricted;
+        var point=new Vector3i(0,0,0);
+        var part=new Block { ParentConstruct=child, LocalPosition=point, item=item,LocalPositions=new[]{point},
+            LocalPositionsCount=1, IsAlive=true,CurrentHealth=10,MaximumHealth=10,IdSet=At(ship,0,0).IdSet };
+        child.AllBasics.Cells[point]=part;
+        child.AllBasics.AliveAndDead=new BlockList { Blocks=new List<Block>{part} };
+        ship.AllSubConstructsPerIndex=ship.AllBasics.AllSubconstructsBelowUs=new List<SubConstruct>{child};
+        item.AttachDirections.Up=item.AttachDirections.Down=true;
+        var cells=ship.AllBasics.Cells;
+        cells.Clear();
+        ship.AllBasics.AliveAndDead.Blocks.Clear();
+        for (int y=0;y<20;y++)
+        for (int i=-1;i<24;i++)
+        {
+            var p=new Vector3i(i*4,y,0);
+            var b=new Block { ParentConstruct=ship, LocalPosition=p, item=item,LocalPositions=new Vector3i[4],
+                LocalPositionsCount=4,IsAlive=true,CurrentHealth=10,MaximumHealth=10,
+                IdSet=new IdSet { Name=new Var<string>(),IgnoreFacesRestriction=new Var<bool>() } };
+            for (int j=0;j<4;j++) cells[b.LocalPositions[j]=new Vector3i(i*4+j,y,0)]=b;
+            ship.AllBasics.AliveAndDead.Blocks.Add(b);
+        }
+        return ship;
+    }
+
+    public static void Substitute(MainConstruct ship)
+    {
+        var b=At(ship,0,0);
+        var next=new Block { ParentConstruct=ship, LocalPosition=b.LocalPosition, item=b.item,LocalPositions=b.LocalPositions,
+            LocalPositionsCount=b.LocalPositionsCount, IsAlive=true,CurrentHealth=10,MaximumHealth=10,IdSet=b.IdSet };
+        foreach (var p in b.LocalPositions) ship.AllBasics.Cells[p]=next;
+        var blocks=ship.AllBasics.AliveAndDead.Blocks;
+        blocks[blocks.IndexOf(b)]=next;
+    }
+
     public static MainConstruct LiveBridge()
     {
         var ship=Bridges();
@@ -971,6 +1205,23 @@ public static class RemovalFixture
         {
             var p=new Vector3i(x,y,0);
             basics.Cells.Add(p,new Block { ParentConstruct=ship, LocalPosition=p, item=item,
+                LocalPositions=new[]{p},LocalPositionsCount=1, IsAlive=true });
+        }
+        return ship;
+    }
+    // Rows of text, bottom first. Each # is a one-cell block.
+    public static MainConstruct Grid(string[] rows)
+    {
+        var ship=Bridges();
+        var cells=ship.AllBasicsRestricted.Cells;
+        var item=cells[new Vector3i(0,0,0)].item;
+        cells.Clear();
+        for (int y=0;y<rows.Length;y++)
+        for (int x=0;x<rows[y].Length;x++)
+        {
+            if (rows[y][x]!='#') continue;
+            var p=new Vector3i(x,y,0);
+            cells.Add(p,new Block { ParentConstruct=ship, LocalPosition=p, item=item,
                 LocalPositions=new[]{p},LocalPositionsCount=1, IsAlive=true });
         }
         return ship;

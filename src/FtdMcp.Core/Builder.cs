@@ -96,8 +96,11 @@ public sealed class Deck
 
 public interface IDesigner
 {
+    bool DesignerAvailable { get; }
     Reply Fleet(Request request);
     ShipDraft Import(ShipOrder order);
+    // Live ships and saved designs. New ships avoid these names.
+    IEnumerable<string> UsedNames();
     // Changes when the active construct, local player, marker or orientation changes.
     string? Target { get; }
     string Marker { get; }
@@ -111,6 +114,7 @@ public interface IDesigner
 
 public sealed class EditSession(IDesigner game)
 {
+    private readonly Lazy<BuildInfo> build = new(() => BuildInfo.Read(game.GetType().Assembly));
     private Deck? pending;
     private string? target;
     private readonly Dictionary<string, Reply> results = new();
@@ -141,6 +145,13 @@ public sealed class EditSession(IDesigner game)
         var result = ExecuteCore(request);
         result.ModVersion=LiveOptions.Version;
         result.ModBuild=LiveOptions.BuildId;
+        if (request.Action is "startup" or "inspect" or "edit_status")
+        {
+            // Include the actual protocol even on early rejection of a different one.
+            result.Protocol = LiveEdits.Protocol;
+            result.ModInfo = build.Value.Copy();
+            result.DesignerAvailable = game.DesignerAvailable;
+        }
         return result;
     }
 
@@ -148,13 +159,16 @@ public sealed class EditSession(IDesigner game)
     {
         if (!Guid.TryParseExact(request.Id, "N", out _))
             return Reply.Fail("Invalid request ID.");
+        // Before target checks, preview refresh, edit routing and history. Even an
+        // incompatible companion needs the actual protocol and build to diagnose it.
+        if (request.Action == "startup") return new Reply { Ok = true };
         if (LiveEdits.IsLive(request.Action))
         {
             if (request.Expires!=0 && request.Expires<DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
                 return Reply.Fail("Live request expired. Verify the operation ID before retrying.");
             if (game is not ILiveDesigner live) return Reply.Fail("Live editing is unavailable.");
             request.Requester=null;
-            if (request.Protocol!=LiveEdits.Protocol) return Reply.Fail("Use matching 0.7 MCP and mod versions. Expected protocol "+LiveEdits.Protocol+".");
+            if (request.Protocol!=LiveEdits.Protocol) return Reply.Fail("Use matching 0.8 MCP and mod versions. Expected protocol "+LiveEdits.Protocol+".");
             var routed=live.Route(request) ?? live.Live.Execute(request);
             routed.Protocol=LiveEdits.Protocol;
             return routed;
@@ -184,6 +198,10 @@ public sealed class EditSession(IDesigner game)
         return reply;
     }
 
+    // Revising the dimensions of a pending preset keeps its name.
+    private string PendingName(string designId) => Ship is { Members.Count: 1, Snapshot: null } && Ship.Design.Id == designId
+        ? Ship.Design.Name : ShipNames.Suggest(Catalog.Find(designId),game.UsedNames());
+
     private Reply Dispatch(Request request)
     {
         if (request.Expires != 0 && request.Expires < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())
@@ -197,6 +215,7 @@ public sealed class EditSession(IDesigner game)
                 var fleet = game.Fleet(new Request { Action="ships" });
                 state.Ships = fleet.Ships;
                 state.NextOffset = fleet.NextOffset;
+                state.CurrentShip = fleet.CurrentShip;
                 if (!fleet.Ok) state.Message += " " + fleet.Message;
             }
             return state;
@@ -228,8 +247,8 @@ public sealed class EditSession(IDesigner game)
             case "adjust":
                 var draft = request.Action switch
                 {
-                    "fleet" => ShipDraft.Group(request.Orders, game.Import, request.Override),
-                    "ship" => new ShipDraft(request.DesignId, request.Length, request.Beam, request.Name, request.Requirements).WithBudget(request.Override),
+                    "fleet" => ShipDraft.Group(request.Orders, game.Import, request.Override, game.UsedNames),
+                    "ship" => new ShipDraft(request.DesignId, request.Length, request.Beam, request.Name ?? PendingName(request.DesignId), request.Requirements).WithBudget(request.Override),
                     _ => Ship?.Adjust(request.Adjustment,request.Member) ?? throw new ArgumentException("Preview a new ship first.")
                 };
                 game.ShowShip(draft);

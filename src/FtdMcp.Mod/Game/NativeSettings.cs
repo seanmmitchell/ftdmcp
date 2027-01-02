@@ -158,6 +158,13 @@ internal sealed partial class NativeEditor
             foreach (var field in VehicleSettings(b,null)) { Add(field.Key); Add(field.Value); }
         if (b is AdvCannonFiringPiece or AdvCannonAmmoIntake or AIMainframe or LaunchpadAbstract)
             foreach (var field in CombatSettings(b,null)) { Add(field.Key); Add(field.Value); }
+        // An alias can resolve to an inactive routine, or create a package when
+        // none matches. Bind that choice even if the active IDs did not change.
+        if (b is AIMainframe ai && ai.Pack?.PackagesNotBeingRemoved is { } routines)
+            foreach (var routine in routines.OrderBy(r=>r.UniqueId))
+            {
+                Add(routine.UniqueId); Add(routine.RoutineType); Add(routine.GetType().FullName);
+            }
         if (b is LaunchpadAbstract pad) Add(pad.Node?.GoverningBlock?.GetHashCode());
         if (b is AdvCannonAmmoIntake intake) Add(intake.Node?.GoverningBlock?.GetHashCode());
         return state.ToString();

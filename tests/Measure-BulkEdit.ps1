@@ -6,6 +6,8 @@ Measures one explicit edit on a selected disposable Designer copy. Read-only by 
 Use the exact ID and name shown by list_ships, then select that ship in Designer.
 Supply a JSON array of distinct main-grid roots for a single action, e.g.
 [{"action":"replace","cell":[1,0,2],"block":"Alloy","rotation":0}]
+For configuration trials use name changes on blocks that support custom names, e.g.
+[{"action":"configure","cell":[1,0,2],"settings":{"name":"Trial 1"}}]
 Use the same operations file, restored test copy, game speed and conditions for each run.
 Do not reuse a changed copy. The script never changes ship selection or saves a blueprint.
 
@@ -18,11 +20,11 @@ with the reported operation ID. Never repeat a run to recover an unknown submiss
 Frame timing is measured by the mod between scheduler ticks. Older companions may return
 only wall times. Journal counters cover the process, including concurrent users.
 .EXAMPLE
-./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.7.0-rc4/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial
+./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.8.0-rc2/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial
 .EXAMPLE
-./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.7.0-rc4/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial -OperationsFile ./refit.json -Preview
+./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.8.0-rc2/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial -OperationsFile ./refit.json -Preview
 .EXAMPLE
-./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.7.0-rc4/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial -OperationsFile ./refit.json -Apply -ApproveDisposableShip -ConfirmSession -CancelAfterVerified 41
+./tests/Measure-BulkEdit.ps1 -Executable ./artifacts/0.8.0-rc2/ftdmcp.exe -ShipId '<id>' -ExpectedName Trial -OperationsFile ./refit.json -Apply -ApproveDisposableShip -ConfirmSession -CancelAfterVerified 41
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -54,10 +56,14 @@ if ($Preview -or $Apply) {
     $action=$ops[0].action
     $seen=[Collections.Generic.HashSet[string]]::new()
     foreach ($op in $ops) {
-        if ($op.action -cne $action -or $action -cnotin @('place','replace','remove') -or
-            ($op.grid -and $op.grid -cne 'main') -or $op.settings -or $op.dependsOn -or
+        $validSettings=if ($action -ceq 'configure') {
+            $op.settings -is [Collections.IDictionary] -and $op.settings.Count -eq 1 -and
+                $op.settings.Keys -ccontains 'name' -and $op.settings.name -is [string]
+        } else { !$op.settings }
+        if ($op.action -cne $action -or $action -cnotin @('place','replace','remove','configure') -or
+            ($op.grid -and $op.grid -cne 'main') -or !$validSettings -or $op.dependsOn -or
             $op.cell -isnot [array] -or $op.cell.Length -ne 3 -or !$seen.Add(($op.cell -join ','))) {
-            throw 'Use one action on distinct main-grid root cells without settings or dependencies.'
+            throw 'Use one action on distinct main-grid roots without dependencies. Only configure accepts settings, limited to name.'
         }
     }
     if ($CancelAfterVerified -ge $ops.Count) { throw 'Cancellation threshold must be below operation count.' }
@@ -112,7 +118,7 @@ function Read-TrialReceipt {
     return $status
 }
 try {
-    $info=Invoke-TrialRpc 'initialize' @{protocolVersion='2025-11-25';capabilities=@{};clientInfo=@{name='FtDTrial';version='0.7.0'}}
+    $info=Invoke-TrialRpc 'initialize' @{protocolVersion='2025-11-25';capabilities=@{};clientInfo=@{name='FtDTrial';version='0.8.0'}}
     $process.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
     $tools=(Invoke-TrialRpc 'tools/list' @{}).tools
     $compact=$null -ne ($tools | Where-Object name -eq 'verify_edit').inputSchema.properties.summary
@@ -168,6 +174,9 @@ try {
         InputHash=$hash; Action=$action; Requested=$ops.Length
         PreviewMs=$previewMs; ApplyAndPollMs=$clock.ElapsedMilliseconds; Polls=$polls; CancelRequestedAt=$cancelledAt
         Status=$last.Receipt.Status; Counts=$counts; Timing=$last.Timing
+        VerifiedRootsPerSecond=if ($last.Timing.Finished -and $last.Timing.WallMs -gt 0) {
+            [Math]::Round(1000.0*[int]$counts.verified/$last.Timing.WallMs,2)
+        }
         JournalBefore=$before.Journal; JournalAfter=$after.Journal
     }
 } catch {

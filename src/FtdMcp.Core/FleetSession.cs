@@ -19,6 +19,16 @@ public sealed class ShipOrder
     }
 }
 
+// The ship the player is working on, chosen the way FtD's own save screen chooses it.
+public sealed class CurrentShip
+{
+    public string ShipId { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Reason { get; set; } = "";
+}
+
+public sealed partial class Reply { public CurrentShip? CurrentShip { get; set; } }
+
 public sealed class ShipReading
 {
     public string? FileId { get; set; }

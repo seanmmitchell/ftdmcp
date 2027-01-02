@@ -10,12 +10,12 @@ namespace FtdMcp.Host;
 
 public sealed partial class BuilderTools
 {
-    [McpServerTool(Name="inspect_geometry", ReadOnly=true), Description("Read a ship-local orthographic plan, profile or section using live occupancy, component bounds, hull gaps, symmetry, shoulders, headroom and drive clearance. Supply optional inclusive min/max up to 65536 cells, 256 m per axis. For a slice set both depth bounds equal (Y plan, X profile, Z section). Set image=true for a native mesh PNG with cell fallback. Blue hull, turquoise slopes, gold systems, green propulsion, red wreckage. Optional operations compare proposed placements in violet, e.g. fair_hull Suggestions. Offset pages components. Does not move the camera.")]
+    [McpServerTool(Name="inspect_geometry", ReadOnly=true), Description("Read a ship-local orthographic plan, profile or section using live occupancy, component bounds, hull gaps, symmetry, shoulders, headroom and drive clearance. Supply optional inclusive min/max up to 65536 cells, 256 m per axis. For a slice set both depth bounds equal (Y plan, X profile, Z section). Set image=true for a native mesh PNG with cell fallback. Blue hull, turquoise slopes, gold systems, green propulsion, red wreckage. Optional operations compare proposed placements in violet, e.g. fair_hull Suggestions. Offset pages components. Optional selectionId highlights frozen footprints in white and exceptions in pink. Does not move the camera.")]
     public CallToolResult InspectGeometry(string shipId,string view="plan",int[]? min=null,int[]? max=null,string? grid=null,
-        bool image=false,int centerX=0,int offset=0,EditOp[]? operations=null)
+        bool image=false,int centerX=0,int offset=0,EditOp[]? operations=null,string? selectionId=null)
     {
-        var response=LiveReply(new Request { Action="inspect_geometry", ShipId=shipId, Grid=grid, Min=min, Max=max,
-            GeometryImage=image, Plan=view, CenterX=centerX, Offset=offset,Operations=operations });
+        var response=SavedResults.Owns(selectionId)?SavedResults.Unsupported():LiveReply(new Request { Action="inspect_geometry", ShipId=shipId, Grid=grid, Min=min, Max=max,
+            SelectionId=selectionId,GeometryImage=image, Plan=view, CenterX=centerX, Offset=offset,Operations=operations });
         var content=new List<ContentBlock>();
         var text=Output(response,data=>
         {
@@ -39,7 +39,7 @@ public sealed partial class BuilderTools
 internal static class GeometryPng
 {
     private static readonly (int r,int g,int b)[] Palette=
-        [(13,24,38),(137,187,224),(84,226,213),(140,231,151),(255,102,93),(255,199,101),(193,156,255)];
+        [(13,24,38),(137,187,224),(84,226,213),(140,231,151),(255,102,93),(255,199,101),(193,156,255),(255,255,255),(255,52,160)];
 
     public static byte[] Encode(int w,int h,byte[] indices)
     {

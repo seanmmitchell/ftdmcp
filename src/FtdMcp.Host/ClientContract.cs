@@ -7,21 +7,63 @@ using ModelContextProtocol.Protocol;
 namespace FtdMcp.Host;
 
 // The same boundary serves stdio and HTTP. Keep text content compatible with
-// existing callers and serve a short structured summary without duplicating large meshes or receipts.
+// existing callers and serve a structured summary beside the same reply. Both copies stay whole
+// and under the configured size. See ResponseLimit.
 public static class ClientContract
 {
     public static IMcpServerBuilder WithBuilderContract(this IMcpServerBuilder server) =>
-        server.WithRequestFilters(filters =>
+        server.WithResources<BuilderGuide>().WithRequestFilters(filters =>
         {
             filters.AddListToolsFilter(next=>async (context,ct)=>
             {
-                var result=await next(context,ct);
-                result.Tools=result.Tools.Select(Describe).ToList();
-                return result;
+                IdleMemory.Begin();
+                try
+                {
+                    var result=await next(context,ct);
+                    result.Tools=result.Tools.Select(Describe).ToList();
+                    return result;
+                }
+                finally { IdleMemory.End(); }
             });
             filters.AddCallToolFilter(next=>async (context,ct)=>
-                Report(context.Params?.Name??"",await next(context,ct)));
+            {
+                IdleMemory.Begin();
+                try
+                {
+                    var call=context.Params;
+                    // Default binding ignores unknown JSON members. Reject misspelled constraints
+                    // before a caller can accidentally select or preview a broader set.
+                    if (call?.Arguments is { } args && call.Name is "refine_selection" or "preview_edit")
+                    {
+                        try
+                        {
+                            if (call.Name=="refine_selection")
+                            {
+                                if (args.TryGetValue("filter",out var filter)) filter.Deserialize<SelectionFilter>(StrictSelectors);
+                            }
+                            else
+                            {
+                                if (args.TryGetValue("remove",out var remove)) remove.Deserialize<RemovalSelection>(StrictSelectors);
+                                if (args.TryGetValue("replace",out var replace)) replace.Deserialize<ReplacementSelection>(StrictSelectors);
+                            }
+                        }
+                        catch (JsonException)
+                        {
+                            string field=call.Name=="refine_selection"?"selection filter":"edit selector";
+                            return Report(call.Name,new CallToolResult { Content=[new TextContentBlock {
+                                Text=JsonSerializer.Serialize(Reply.Fail("Unsupported "+field+". Check field names and types in tools/list.")) }] });
+                        }
+                    }
+                    return Report(call?.Name??"",await next(context,ct),call?.Arguments);
+                }
+                finally { IdleMemory.End(); }
+            });
         });
+
+    private static readonly JsonSerializerOptions StrictSelectors=new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
+    };
 
     // Don't mutate the SDK's shared tool object. Concurrent HTTP requests can use it.
     public static Tool Describe(Tool source)
@@ -31,9 +73,14 @@ public static class ClientContract
         var hints=source.Annotations;
         if (source.Name is "inspect_systems" or "commission_ship")
             hints=new ToolAnnotations { ReadOnlyHint=false, DestructiveHint=false, OpenWorldHint=false };
+        var description=source.Description;
+        if (source.Name=="list_schematics")
+            description=Startup.Local.PresetCount is int count
+                ? $"List {count} read-only baselines. {description}"
+                : "Local preset catalog unavailable. Run startup_check for recovery.";
         return new Tool
         {
-            Name=source.Name,Title=source.Title,Description=source.Description,
+            Name=source.Name,Title=source.Title,Description=description,
             Annotations=hints,Icons=source.Icons,Meta=source.Meta,
             InputSchema=JsonSerializer.SerializeToElement(schema), OutputSchema=source.OutputSchema
         };
@@ -46,7 +93,7 @@ public static class ClientContract
         {
             if (node is not JsonObject field) continue;
             field["description"]??=Description(tool,key);
-            if (key is "cell" or "min" or "max" or "attachTo" or "destination" or "controllerCell" or "mainframeCell")
+            if (key is "cell" or "min" or "max" or "fit" or "attachTo" or "destination" or "controllerCell" or "mainframeCell")
             {
                 field["minItems"]=3;
                 field["maxItems"]=3;
@@ -57,6 +104,8 @@ public static class ClientContract
                 point["maxItems"]=3;
                 if (tool=="preview_edit") { field["minItems"]=1; field["maxItems"]=8192; }
             }
+            if (key=="sample") { field["minimum"]=1; field["maximum"]=16; }
+            if (key=="minimumHealthPercent") { field["minimum"]=0; field["maximum"]=100; }
             if (key=="rotation") { field["minimum"]=0; field["maximum"]=23; }
             if (key is "offset" or "budget" or "part" or "since") field["minimum"]=0;
             if (key=="parts") field["minimum"]=1;
@@ -67,6 +116,10 @@ public static class ClientContract
             if (key=="durationSeconds") { field["minimum"]=1; field["maximum"]=300; }
             string? choices=(tool,key) switch
             {
+                (_,"detail")=>"auto summary full exceptions",
+                ("inspect_region","mode")=>"map reopen compare",
+                ("inspect_region","support")=>"none below any",
+                ("refine_selection","mode")=>"filter union intersection subtract",
                 (_,"vehicleProfile" or "profile")=>"surface_ship hydrofoil submarine aircraft hovercraft land",
                 (_,"manualController")=>"waterSimple air",
                 (_,"action")=>"place rotate remove replace configure prefab",
@@ -92,8 +145,15 @@ public static class ClientContract
 
     private static string Description(string tool,string key)=>key switch
     {
+        "waitMs"=>"Wait up to 30000 ms for a reviewable preview, completion or a blocker. Zero reads immediately.",
+        "detail"=>"Auto summarizes large results. Request summary, full or exceptions. Use inspect_selection or verify_edit with the returned ID for omitted rows.",
+        "selectionId" when tool=="inspect_selection"=>"Frozen selection on this ship, or a saved plan or list named in Truncation.",
+        "selectionId" or "otherSelectionId"=>"Frozen selection on this ship and in this session. Use inspect_selection before editing.",
+        "sample"=>"Deterministic first 1 to 16 members. Omit for paging.",
+        "viewRevision"=>"Repeat Display.ViewRevision on later exception pages. Restart at offset 0 if changed.",
+        "filter"=>"Inclusive bounds touch any occupied cell unless fullyContained. Exclusions always reject the whole touched root. validOnly drops unavailable or changed members.",
         "target"=>"Target returned by inspect_construct. Refresh after focus changes.",
-        "shipId"=>"Live team ship ID from list_ships. Refresh after reload.",
+        "shipId"=>"Live team ship ID. Default to CurrentShip from inspect_construct. Refresh after reload.",
         "ships"=>"Each member takes exactly one of designId, fileId or shipId.",
         "fileId"=>"Current personal blueprint ID from list_blueprints.",
         "designId"=>"Fleet preset ID from list_schematics.",
@@ -111,7 +171,7 @@ public static class ClientContract
         "adaptivePlan"=>"Explicit local adjustment policy to include in the review. Omit to grant no adaptive actions.",
         "tuning"=>"Proposed vehicle-wide drive and steering limits. Omit to skip drive planning.",
         "promoteTuning"=>"Requires explicit approval to adopt these temporary settings as the saved baseline.",
-        "tuningRevision"=>"Reviewed tuning revision required for promoting temporary adjustments.",
+        "tuningRevision"=>"Reviewed revision for promotion or, with promoteTuning=false, explicit retirement of missing drives listed by a refused save.",
         "drives"=>"Specific drive roots permitted to adapt. Review every target.",
         "exclude"=>"Drive roots excluded from tuning.",
         "yawAssist"=>"Requested differential steering strength from 0 to 1.",
@@ -126,7 +186,7 @@ public static class ClientContract
         "planId"=>"ID of the linked build plan on this ship.",
         "confirmSession"=>"True only after explicit player approval for this ship.",
         "editApproved"=>"Approved changes to existing work, subject to session and host permissions.",
-        "confirmSave"=>"Explicit confirmation to save this named copy.",
+        "confirmSave"=>"True only when the player asked for this save.",
         "confirmSnapshot"=>"Explicit approval to capture this grid baseline.",
         "requestHost"=>"Guest proposal only. Requires 1–16 explicit operations and host confirmation.",
         "revoke"=>"End this ship's editing grant and cancel unsent steps.",
@@ -163,8 +223,15 @@ public static class ClientContract
         "pageToken"=>"Stable region page token from the previous response. Keep the original filters and revision.",
         "summary"=>"Compact progress and exceptions. Omit for full readback.",
         "revision"=>"Previous revision from the same inspection and filters.",
+        "snapshotId" when tool=="inspect_region"=>"Frozen map ID. Reopen or compare with the same shipId and omit bounds.",
         "snapshotId"=>"Baseline ID returned by restore_design on this live grid.",
+        "mode" when tool=="inspect_region"=>"Map saves occupancy. Reopen reads the frozen map. Compare scans again and returns a new map and root differences.",
+        "fields"=>"Optional root columns: cell, name, guid, rotation, color, size, clipped, expectedBlock. Omit for just the map.",
+        "fit"=>"Positive [x,y,z] dimensions of an empty box. Returns a mask of candidate minimum corners.",
+        "support"=>"With fit, require contact below (-Y), on any face, or none (default). Contact is geometric only.",
         "assembly"=>"Saved assembly name from list_assemblies.",
+        "name" when tool=="save_blueprint"=>"Omit to save over the current design. A fresh name makes a separate file.",
+        "name" when tool is "preview_ship" or "preview_fleet"=>"Ship name you invent from the preset's theme and the player's request, not the preset's own name.",
         "name"=>"Name of this copy or saved assembly.",
         "beam"=>"Hull beam in metres.",
         "length"=>"Length in metres.",
@@ -214,7 +281,8 @@ public static class ClientContract
         _=>string.Concat(key.Select(c=>char.IsUpper(c)?" "+char.ToLowerInvariant(c):c.ToString())).Trim()+"."
     };
 
-    public static CallToolResult Report(string tool,CallToolResult result)
+    public static CallToolResult Report(string tool,CallToolResult result,IDictionary<string,JsonElement>? arguments=null,
+        int? limitBytes=null,SavedResults? store=null)
     {
         if (result.Content.FirstOrDefault() is not TextContentBlock text) return result;
         if (!text.Text.TrimStart().StartsWith('{')) return result;
@@ -224,11 +292,20 @@ public static class ClientContract
         bool failed=result.IsError==true || ok.ValueKind==JsonValueKind.False;
         result.IsError=failed;
         var summary=new JsonObject { ["ok"]=!failed, ["tool"]=tool };
+        if (tool=="inspect_region" && data.TryGetProperty("Data",out var map) && map.ValueKind==JsonValueKind.Object &&
+            map.TryGetProperty("SnapshotId",out _))
+            foreach (var key in new[]{"SnapshotId","Revision","ShipId","Grid","ExpiresUtc","FitCount","Occupied","Total"})
+                if (map.TryGetProperty(key,out var value) && value.ValueKind!=JsonValueKind.Null)
+                    summary[JsonNamingPolicy.CamelCase.ConvertName(key)]=JsonNode.Parse(value.GetRawText());
+        if (data.TryGetProperty("WaitExpired",out var expired)) summary["waitExpired"]=expired.GetBoolean();
         if (data.TryGetProperty("AttemptedOperationId",out var attempted) && attempted.ValueKind==JsonValueKind.String)
             summary["operationId"]=attempted.GetString();
         string? message=data.TryGetProperty("Message",out var msg)?msg.GetString():null;
         string? status=null;
-        bool unknownSteps=false;
+        bool unknownSteps=false,readbackConcern=false;
+        if (data.TryGetProperty("EngineeringWarnings",out var warnings) && warnings.ValueKind==JsonValueKind.Array &&
+            warnings.GetArrayLength()!=0)
+            summary["engineeringWarnings"]=JsonNode.Parse(warnings.GetRawText());
         if (data.TryGetProperty("Receipt",out var receipt) && receipt.ValueKind==JsonValueKind.Object)
         {
             if (receipt.TryGetProperty("Status",out var state)) status=state.GetString();
@@ -240,8 +317,28 @@ public static class ClientContract
                 summary["counts"]=JsonNode.Parse(counts.GetRawText());
                 unknownSteps=counts.TryGetProperty("unknown",out var n) && n.GetInt32()>0;
             }
+            if (receipt.TryGetProperty("Steps",out var rows) && rows.ValueKind==JsonValueKind.Array)
+            {
+                var observations=new Dictionary<string,int>();
+                foreach (var row in rows.EnumerateArray())
+                {
+                    if (!row.TryGetProperty("CurrentStatus",out var current) || current.ValueKind!=JsonValueKind.String) continue;
+                    var observed=current.GetString()!;
+                    observations[observed]=observations.GetValueOrDefault(observed)+1;
+                    if (observed is not ("verified" or "reversed") ||
+                        !row.TryGetProperty("Status",out var recorded) || observed!=recorded.GetString())
+                        readbackConcern=true;
+                }
+                if (observations.Count>0) summary["readbackCounts"]=JsonSerializer.SerializeToNode(observations);
+            }
             if (receipt.TryGetProperty("Recoveries",out var recovered)) summary["recoveries"]=recovered.GetInt32();
         }
+        if (data.TryGetProperty("Display",out var display) && display.ValueKind==JsonValueKind.Object)
+            foreach (var field in display.EnumerateObject())
+                summary[JsonNamingPolicy.CamelCase.ConvertName(field.Name)]=JsonNode.Parse(field.Value.GetRawText());
+        if (data.TryGetProperty("Selection",out var selection) && selection.ValueKind==JsonValueKind.Object)
+            foreach (var field in selection.EnumerateObject())
+                summary[JsonNamingPolicy.CamelCase.ConvertName(field.Name)]=JsonNode.Parse(field.Value.GetRawText());
         if (data.TryGetProperty("PreviewId",out var preview)) summary["previewId"]=preview.GetString();
         if (data.TryGetProperty("NextOffset",out var offset) && offset.ValueKind==JsonValueKind.Number)
             summary["nextOffset"]=offset.GetInt32();
@@ -249,6 +346,10 @@ public static class ClientContract
             summary["cursor"]=cursor.GetInt64();
         summary["status"]=status??(failed?"rejected":"ok");
         summary["message"]=message;
+        if (status=="preview")
+            summary["nextAction"]=summary["readTool"]?.ToString()=="undo_edit"?
+                "Review eligible and blocked changes. Execution rechecks eligibility.":
+                "Check the preview, warnings and permissions. Review omitted steps with verify_edit before applying.";
         if (status=="uploading" && !failed && data.TryGetProperty("Staged",out var staged) &&
             data.TryGetProperty("Parts",out var parts))
         {
@@ -256,9 +357,9 @@ public static class ClientContract
             summary["parts"]=parts.GetInt32();
             summary["nextAction"]="Continue preview_edit with the same ID and unchanged parts, or cancel the upload. Do not apply yet.";
         }
-        else if (status is "pending" or "preparing" or "waiting_materials" or "unknown" or "partial" || failed)
+        else if (status is "pending" or "preparing" or "waiting_materials" or "unknown" or "partial" || failed || unknownSteps || readbackConcern)
         {
-            bool uncertain=status=="unknown" || unknownSteps || message?.StartsWith("No reply",StringComparison.Ordinal)==true;
+            bool uncertain=status=="unknown" || unknownSteps || readbackConcern || message?.StartsWith("No reply",StringComparison.Ordinal)==true;
             summary["safeToReplay"]=false;
             summary["nextAction"]=uncertain ?
                 "Inspect the ship and reconcile the original operation ID. Do not replay uncertain work." :
@@ -268,30 +369,56 @@ public static class ClientContract
                 "Review the counts and inspect individual results with verify_edit and summary=false. Do not replay the batch." :
                 "Check the reported reason, current ship and tool inputs before revising the request.";
         }
+        if (summary.ContainsKey("waitExpired"))
+        {
+            summary["safeToReplay"]=false;
+            summary["nextAction"]="Call verify_edit with the same operation ID. Do not resubmit.";
+        }
+        if (failed && message == Startup.CatalogRecovery) summary["nextAction"]=message;
         if (tool is "inspect_construct" or "edit_status")
         {
-            var diagnostics=new JsonObject
-            {
-                ["companionVersion"]=LiveOptions.Version, ["companionBuild"]=LiveOptions.BuildId,
-                ["expectedProtocol"]=LiveEdits.Protocol,
-                ["modVersion"]=data.TryGetProperty("ModVersion",out var v)?v.GetString():null,
-                ["modBuild"]=data.TryGetProperty("ModBuild",out var b)?b.GetString():null,
-                ["modProtocol"]=data.TryGetProperty("Protocol",out var protocol)?protocol.GetInt32():null
-            };
-            var compatible=diagnostics["modBuild"]?.ToString()==LiveOptions.BuildId &&
-                diagnostics["modVersion"]?.ToString()==LiveOptions.Version &&
-                diagnostics["modProtocol"]?.GetValue<int>()==LiveEdits.Protocol;
-            diagnostics["matched"]=compatible;
-            diagnostics["advertisedTools"]=ToolCount;
-            diagnostics["companionFeatures"]=new JsonArray("linkedPlans","recoveryReports","regionPaging",
-                "groupedUndo","adaptivePlan","bulkRemoval","bulkReplacement");
-            if (!compatible) diagnostics["guidance"]="Check the loaded mod and companion pair, then reconnect the MCP client to refresh discovery.";
+            var diagnostics=Startup.Describe(new Reply {
+                Ok=!failed,
+                BridgeReachable=data.TryGetProperty("BridgeReachable",out var reached)?reached.Deserialize<bool?>():null,
+                ModVersion=data.TryGetProperty("ModVersion",out var v)?v.GetString():null,
+                ModBuild=data.TryGetProperty("ModBuild",out var b)?b.GetString():null,
+                Protocol=data.TryGetProperty("Protocol",out var protocol)?protocol.GetInt32():0,
+                ModInfo=data.TryGetProperty("ModInfo",out var info)?info.Deserialize<BuildInfo>():null,
+                DesignerAvailable=data.TryGetProperty("DesignerAvailable",out var active)?active.Deserialize<bool?>():null
+            });
+            diagnostics["guidance"]=diagnostics["nextAction"]!.GetValue<string>();
+            if (failed && diagnostics["status"]!.GetValue<string>() != "ready")
+                summary["nextAction"]=diagnostics["guidance"]!.GetValue<string>();
             summary["compatibility"]=diagnostics;
         }
+        // Some clients show the model only structured content. Without the original
+        // reply they lose ship rows, component readings, suggestions and receipts.
+        var reply=JsonNode.Parse(text.Text)!.AsObject();
+        int limit=limitBytes??LiveOptions.Current.ResponseKiB*1024;
+        // The status, warnings and replay guidance above describe the complete reply. Trim only
+        // afterwards so that an omitted row cannot hide uncertain work.
+        int start=receipt.ValueKind==JsonValueKind.Object && receipt.TryGetProperty("Offset",out var first)?first.GetInt32():
+            arguments!=null && arguments.TryGetValue("offset",out var at) && at.ValueKind==JsonValueKind.Number && at.TryGetInt32(out int n0)?n0:0;
+        string? scope=arguments!=null && arguments.TryGetValue("shipId",out var owner) && owner.ValueKind==JsonValueKind.String?
+            owner.GetString():null;
+        var trimmed=ResponseLimit.Fit(tool,reply,limit,ResponseLimit.Size(summary)+64,start,scope,store??SavedResults.Current);
+        if (trimmed!=null)
+        {
+            result.Content[0]=new TextContentBlock { Text=trimmed.ToJsonString() };
+            if (trimmed["NextOffset"] is { } next) summary["nextOffset"]=next.DeepClone();
+            if (trimmed["Display"] is JsonObject shown)
+                foreach (var key in new[]{"Returned","DetailsOmitted"})
+                    if (shown[key] is { } value) summary[JsonNamingPolicy.CamelCase.ConvertName(key)]=value.DeepClone();
+            if (reply["Selection"]==null && trimmed["Selection"] is JsonObject saved)
+                summary["selectionId"]=saved["SelectionId"]!.DeepClone();
+        }
+        summary["reply"]=trimmed??reply;
+        // Repeat the notice last. Some clients show only the end of a long result.
+        if (trimmed?["Truncation"] is { } notice) summary["truncation"]=notice.DeepClone();
         result.StructuredContent=JsonSerializer.SerializeToElement(summary);
         return result;
     }
 
-    private static readonly int ToolCount=typeof(BuilderTools).GetMethods().Count(m=>
+    internal static readonly int ToolCount=typeof(BuilderTools).GetMethods().Count(m=>
         m.IsDefined(typeof(ModelContextProtocol.Server.McpServerToolAttribute),false));
 }

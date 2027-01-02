@@ -115,7 +115,7 @@ internal sealed partial class VesselInspector
         return new
         {
             Guid = i.ComponentId.Guid, Name = i.ComponentId.Name, Inventory = Title(i),
-            Description = i.Description?.ScrapableEnglish is string text && text.Length > 480 ? text.Substring(0,480) : i.Description?.ScrapableEnglish,
+            Description = i.Description?.ScrapableEnglish,
             TabOrVariant = i.InventoryTabOrVariantId?.Reference?.Name, Class = i.Code?.ClassName,
             Kind = i.ItemType.ToString(), i.DisplayOnInventory, BaseMaterials = i.Cost.Material, i.Weight,
             i.Health, i.ArmourClass, Size = Point(s.Dimensions), Negative = Point(s.SizeNeg),
@@ -237,6 +237,14 @@ internal sealed partial class VesselInspector
         if (request.Action == "search_blocks") return Search(request);
         if (request.Action == "describe_block") return DescribeBlock(ship,request);
         if (ship == null || ship.Destroyed) return Reply.Fail("Select a live team ship.");
+        if (request.Action=="region_map") return RegionMap(ship,request);
+        if (request.Action is "inspect_selection" or "refine_selection" or "release_selection")
+            return SelectionTool(ship,request);
+        if (request.Action=="inspect_geometry" && request.SelectionId!=null && request.Grid==null)
+        {
+            var selected=Selection(ship,request.ShipId,request.SelectionId);
+            if (selected.Grid!="all") request.Grid=selected.Grid;
+        }
         var grid = Grid(ship, request.Grid);
         switch (request.Action)
         {

@@ -4,12 +4,15 @@ using FtdMcp.Host;
 internal static class LiveChecks
 {
     private static void Assert(bool check,string reason) { if (!check) throw new Exception(reason); }
-    private sealed class Port : ILivePort, IEngineeringReview, IRemovalPlanner
+    private sealed class Port : ILivePort, IEngineeringReview, IRemovalPlanner, IHistoryPort
     {
+        public readonly List<string> Released=new();
+        public void Release(string[] keys)=>Released.AddRange(keys);
         public string Actor { get; set; }="builder";
         public string Name(string id)=>"Sirocco";
         public string? Denied(string ship)=>Blocked?"Denied":null;
-        public Reply Read(Request r)=>Reply.Success("Read");
+        public Reply? Forecast;
+        public Reply Read(Request r)=>Forecast??Reply.Success("Read");
         public int Reviews;
         public void Review(string id,EditOp[] ops,Reply reply)
         {
@@ -22,6 +25,7 @@ internal static class LiveChecks
         public Dictionary<int,string> Grid=new();
         public List<string> Sent=new();
         public int Lag;
+        public string? Current;
         public int Selections;
         public EditOp[] SelectRemovals(string ship,RemovalSelection selection)
         {
@@ -42,7 +46,7 @@ internal static class LiveChecks
             return new EditStep { Status="pending" };
         }
         public EditStep Verify(string ship,EditOp op,string key)=>
-            new() { Status=Lag-->0?"pending":"verified", Charged=1000,Reversible=op.Block!="turret" };
+            new() { Status=Current??(Lag-->0?"pending":"verified"), Charged=1000,Reversible=op.Block!="turret" };
         public EditStep Undo(string ship,EditOp op,string key)
         {
             if (Grid.GetValueOrDefault(op.Cell[2])!=key) return new EditStep { Status="skipped" };
@@ -61,6 +65,170 @@ internal static class LiveChecks
         live.Execute(new Request { Action="verify_edit",Protocol=LiveEdits.Protocol,OperationId=id }).Receipt!;
     private static void Pump(LiveEdits live) { for (var i=0;i<14;i++) live.Tick(100); }
 
+    public static void ChangedReadback()
+    {
+        var port=new Port();
+        var engine=new LiveEdits(port,new ReceiptStore(null));
+        port.Forecast=new Reply { Ok=true,Message="3 provisional findings.",
+            DataJson=System.Text.Json.JsonSerializer.Serialize(new { Details=new string('x',3000) }) };
+        var draft=Preview("readback",Place(1));
+        draft.Detail="summary";
+        var preview=engine.Execute(draft);
+        var summary=ClientReliabilityChecks.Report(preview);
+        Assert(preview.DataJson==null && preview.Message.Contains("3 provisional findings") &&
+            summary.GetProperty("engineeringWarnings")[0].GetString()==draft.Operations![0].Block,
+            "compact preview hid important findings");
+        var details=engine.Execute(new Request { Protocol=LiveEdits.Protocol,Action="verify_edit",
+            OperationId="readback",Detail="full" });
+        Assert(details.DataJson==port.Forecast.DataJson && details.PreviewId==preview.PreviewId && port.Reviews==1,
+            "forecast detail lost or recomputed");
+        var submitted=engine.Execute(Commit(preview));
+        Assert(submitted.Ok,submitted.Message);
+        Pump(engine);
+        var poll=new Request { Protocol=LiveEdits.Protocol,Action="verify_edit",OperationId="readback",Detail="full" };
+        foreach (var status in new[] {"unknown","partial","pending","reversed"})
+        {
+            port.Current=status;
+            var page=engine.Execute(poll);
+            Assert(page.Receipt!.Status=="verified" && page.Receipt.Steps.Single().CurrentStatus==status &&
+                page.Message.Contains("readback") && page.Message.Contains("replay"),"fresh "+status+" was hidden behind recorded success");
+            var report=ClientReliabilityChecks.Report(page);
+            Assert(report.GetProperty("counts").GetProperty("verified").GetInt32()==1 &&
+                report.GetProperty("readbackCounts").GetProperty(status).GetInt32()==1 &&
+                !report.GetProperty("safeToReplay").GetBoolean() && report.GetProperty("nextAction").GetString()!.Contains("reconcile"),
+                "structured response missed changed readback");
+        }
+        poll.Detail="summary";
+        var recorded=engine.Execute(poll);
+        Assert(recorded.Display is { LiveReadback:false, ExceptionTotal:0 } &&
+            !ClientReliabilityChecks.Report(recorded).TryGetProperty("readbackCounts",out _) &&
+            port.Sent.Count==1,"fresh readback overwrote the receipt or submitted changes");
+    }
+
+    public static void DetailViews()
+    {
+        var port=new Port { Supply=1000000 };
+        var engine=new LiveEdits(port,new ReceiptStore(null));
+        var request=Preview("large",Enumerable.Range(0,462).Select(i=>Place(i,"beam-"+i)).ToArray());
+        request.Detail="auto";
+        var preview=engine.Execute(request);
+        Assert(preview.Ok && preview.Display is {DetailUsed:"summary",Total:462,Returned:0} &&
+            preview.Receipt?.Steps.Length==0,"compact preview "+preview.Message);
+        Pump(engine);
+        request.Detail="full";
+        var full=engine.Execute(request);
+        Assert(full.PreviewId==preview.PreviewId && full.NextOffset==24,"detail changed preview");
+        var poll=new Request { Protocol=LiveEdits.Protocol,Action="verify_edit",OperationId="large",Detail="auto" };
+        Reply Compare(string phase)
+        {
+            poll.Detail="auto";
+            var summary=engine.Execute(poll);
+            poll.Detail="full";
+            var page=engine.Execute(poll);
+            Assert(summary.Ok && summary.Display is { DetailUsed:"summary", Total:462 } && summary.Suggested==null &&
+                page.Receipt!.Steps.Length>0 && page.Receipt.Total==462,phase+" "+summary.Message);
+            SelectionChecks.Compare(phase,summary,page);
+            return page;
+        }
+        Assert(Compare("preview").Suggested?.Length==24,"draft settings");
+        var commit=Commit(preview);
+        commit.Detail="bogus";
+        Assert(!engine.Execute(commit).Ok && port.Sent.Count==0,"invalid mode must not submit");
+        commit.Detail="auto";
+        Assert(engine.Execute(commit).Display?.Total==462,"apply summary");
+        engine.Tick(100);
+        Compare("progress");
+        for (int i=0;i<500;i++) engine.Tick(100);
+        var done=Compare("completion");
+        Assert(done.Receipt!.Status=="verified" && done.Display!.LiveReadback && done.NextOffset==16 &&
+            port.Sent.Count==462,"readback "+done.Message);
+        commit.Detail="exceptions";
+        Assert(engine.Execute(commit).Receipt!.Steps.Length==0 && port.Sent.Count==462,"replayed work");
+        var receipt=new EditReceipt {OperationId="errors",Status="partial",Steps=Enumerable.Range(0,462)
+            .Select(i=>new EditStep {Key="k"+i,Status=i==450?"unknown":i%2==0?"verified":"skipped"}).ToArray()};
+        poll.Detail="auto";
+        var errors=LiveEdits.GuestView(receipt,poll);
+        Assert(errors.Display is { ExceptionTotal:232,Returned:3 } && errors.Message.Contains("Never replay"),"hidden unknown");
+        poll.Detail="exceptions";
+        var keys=new HashSet<string>();
+        do
+        {
+            var page=LiveEdits.GuestView(receipt,poll);
+            if (poll.Offset==0) SelectionChecks.Compare("exceptions",errors,page);
+            Assert(page.Ok && page.Receipt!.Steps.All(s=>s.Status!="verified" && keys.Add(s.Key)),"exception paging");
+            poll.ViewRevision=page.Display!.ViewRevision;
+            if (page.NextOffset==null) break;
+            poll.Offset=page.NextOffset.Value;
+        } while (true);
+        receipt.Steps[0].Status="unknown";
+        Assert(keys.Count==232 && !LiveEdits.GuestView(receipt,poll).Ok,"changing view did not restart");
+        poll.Offset=0;
+        poll.Detail="auto";
+        foreach (int count in new[]{15,16,17})
+        {
+            receipt.Steps=Enumerable.Range(0,count).Select(_=>new EditStep {Status="verified"}).ToArray();
+            Assert(LiveEdits.GuestView(receipt,poll).Display!.DetailUsed==(count>16?"summary":"full"),"row limit");
+        }
+        receipt.Steps=[new EditStep { Status="verified" }];
+        using var wire=new MemoryStream();
+        Wire.Write(wire,receipt);
+        int overhead=(int)wire.Length-4;
+        foreach (int extra in new[]{-1,0,1})
+        {
+            receipt.Steps[0].Message=new string('x',ResultView.InlineBytes-overhead+extra);
+            Assert(LiveEdits.GuestView(receipt,poll).Display!.DetailUsed==(extra>0?"summary":"full"),"byte limit");
+        }
+    }
+
+    // Every target changes after approval, so nothing is sent and every row is an exception.
+    public static void AllFailed()
+    {
+        const int total=40;
+        var port=new Port();
+        var engine=new LiveEdits(port,new ReceiptStore(null));
+        for (int i=0;i<total;i++) port.Grid[i]="original-"+i;
+        var preview=engine.Execute(new Request { Protocol=LiveEdits.Protocol,Action="preview_edit",ShipId="a",
+            OperationId="failed",Remove=new() { Min=[0,0,0],Max=[0,0,total-1],AllBlocks=true },Detail="auto" });
+        Assert(preview.Ok && preview.Receipt?.Total==total,preview.Message);
+        Pump(engine);
+        for (int i=0;i<total;i++) port.Grid[i]="player replacement";
+        var commit=Commit(preview);
+        commit.EditApproved=true;
+        Assert(engine.Execute(commit).Ok,"apply");
+        for (int i=0;i<total*2;i++) engine.Tick(100);
+
+        Request Poll(string detail,int offset=0,string? revision=null) => new() { Protocol=LiveEdits.Protocol,
+            Action="verify_edit",OperationId="failed",Detail=detail,Offset=offset,ViewRevision=revision };
+        var summary=engine.Execute(Poll("auto"));
+        Assert(port.Sent.Count==0 && port.Grid.Values.All(v=>v=="player replacement"),"a changed target was edited");
+        Assert(summary.Ok && summary.Display is { DetailUsed:"summary",Total:total,ExceptionTotal:total,Returned:3 } &&
+            summary.Display.Reasons.Values.Sum()==total && summary.Receipt!.Steps.Length==3 &&
+            summary.Receipt.Counts is { Count:1 } counts && counts["skipped"]==total,"failed totals "+summary.Message);
+        var report=ClientReliabilityChecks.Report(summary);
+        Assert(report.GetProperty("ok").GetBoolean() && report.GetProperty("status").GetString()=="skipped" &&
+            report.GetProperty("counts").GetProperty("skipped").GetInt32()==total &&
+            report.GetProperty("exceptionTotal").GetInt32()==total,"a successful call hid that every step failed");
+
+        // With no successful rows, both detailed views must return the same complete list.
+        string[] Keys(string detail)
+        {
+            var keys=new List<string>();
+            string? revision=null;
+            for (int? offset=0;offset!=null;)
+            {
+                var page=engine.Execute(Poll(detail,offset.Value,revision));
+                Assert(page.Ok && page.Receipt!.Steps.Length>0 && page.Receipt.Steps.All(s=>s.Status=="skipped") &&
+                    page.Receipt.Counts!["skipped"]==total,detail+" page "+page.Message);
+                keys.AddRange(page.Receipt!.Steps.Select(s=>s.Key));
+                revision=page.Display!.ViewRevision;
+                offset=page.NextOffset;
+            }
+            Assert(keys.Count==total && keys.Distinct().Count()==total,detail+" lost or repeated a failed step");
+            return keys.ToArray();
+        }
+        Assert(Keys("exceptions").SequenceEqual(Keys("full")) && port.Sent.Count==0,"failed views differ or resubmitted work");
+    }
+
     public static void RemovalBatch()
     {
         var port=new Port();
@@ -68,6 +236,7 @@ internal static class LiveChecks
         Request Select(RemovalSelection selector) => new() { Protocol=LiveEdits.Protocol,Action="preview_edit",
             ShipId="a",OperationId="strip",Remove=selector };
         foreach (var bad in new RemovalSelection[] {
+            new() { SelectionId="sel",Cells=[[0,1,2]] },new() { SelectionId="sel",Block="metal" },
             new() {Cells=[]}, new(){Cells=[[0,0]]}, new(){Cells=[[0,0,0]],Min=[0,0,0]},
             new(){Min=[0,0,0],Max=[1,1,1]},new(){Min=[0,0,0],Max=[1,1,1],Block=" ",AllBlocks=true},
             new(){Min=[0,0,0],Max=[1,1,1],Block="Metal",AllBlocks=true},
@@ -124,6 +293,11 @@ internal static class LiveChecks
         }
         var save=new Request { Action="save_blueprint",Protocol=LiveEdits.Protocol,ShipId="a",Name="Basalt v2",ConfirmSave=true };
         Assert(engine.Execute(save).Ok,"fresh name");
+        save.Name=null;
+        Assert(engine.Execute(save).Ok,"save over the current design");
+        save.ConfirmSave=false;
+        Assert(!engine.Execute(save).Ok,"saving over still needs confirmation");
+        save.ConfirmSave=true;
         port.Blocked=true;
         Assert(!engine.Execute(save).Ok,"native denial");
         port.Blocked=false;
@@ -200,6 +374,27 @@ internal static class LiveChecks
 
     public static void Collaboration()
     {
+        var history=new Port();
+        var store=new ReceiptStore(null);
+        var live=new LiveEdits(history,store);
+        var original=Commit(live.Execute(Preview("built",Place(0))));
+        Assert(live.Execute(original).Ok,"original placement");
+        Pump(live);
+        Assert(live.Execute(new Request { Action="undo_edit",Protocol=LiveEdits.Protocol,
+            ShipId="a",OriginalId="built",OperationId="reverse" }).Ok,"undo placement");
+        Pump(live);
+        Assert(live.Execute(Commit(live.Execute(Preview("inflight",Place(1))))).Ok,"queued placement");
+        live.Tick(100);
+        Assert(history.Released.Count==0 && history.Sent.Count==2,"unexpected early release");
+        history.Actor="next";
+        live.Tick(100);
+        live.Reset();
+        Assert(history.Released.Order().SequenceEqual(history.Sent.Order()),"release each original key once, including pending work");
+        Assert(store.Find("inflight")?.Status=="unknown" && store.Find("built")!=null,"actor reset lost receipts");
+        live.Execute(original);
+        Pump(live);
+        Assert(history.Sent.Count==2,"actor reset allowed replay");
+
         var port=new Port();
         var engine=new LiveEdits(port,new ReceiptStore(null));
         var preview=engine.Execute(Preview("aa",Place(13,"fore"),Place(-14,"aft"),Place(-13,"child","aft")));
@@ -295,6 +490,25 @@ internal static class LiveChecks
         Assert(console.Capture().ApprovedShipId==ship,"new approval");
         console.Run("revoke editing",console.Capture());
         Assert(console.Capture().ApprovedShipId==null,"revoke");
+    }
+
+    public static void Banner()
+    {
+        var engine=new LiveEdits(new Port(),new ReceiptStore(null));
+        Assert(engine.OfferBanner()==null,"no banner without an offer");
+        var local=engine.Execute(Preview("banner",Place(20)));
+        string shown=engine.OfferBanner() ?? "";
+        Assert(shown.Contains("1 step(s)") && shown.EndsWith("materials."),"banner keeps the plan summary");
+        Assert(!shown.Contains("Approve"),"banner omits the approval prompt");
+        Assert(local.Offer?.Description==shown+" Approve this ship for this session.","chat and voice keep the prompt");
+        Assert(engine.Execute(Commit(local)).Ok && engine.OfferBanner()==null,"banner clears once applied");
+
+        engine=new LiveEdits(new Port(),new ReceiptStore(null));
+        var guest=Preview("guest-banner",Place(20)); guest.Requester="guest 2";
+        var review=engine.Execute(guest);
+        shown=engine.OfferBanner() ?? "";
+        Assert(shown.StartsWith("Host review for guest 2 | ") && !shown.Contains("Approve"),"host banner");
+        Assert(review.Offer?.Description==shown+" Approve only this proposal as host.","host prompt stays in chat");
     }
 
     public static void Proposal()

@@ -1,6 +1,6 @@
-# Assembly editing in 0.7.0
+# Assembly editing in 0.8.0
 
-These tools plan edits on a live team ship. The 15 baseline designs stay unchanged. Only the confirmed capture writes a new file to your local MCP library.
+These tools plan edits on a live team ship. The baseline designs stay unchanged. Only the confirmed capture writes a new file to your local MCP library.
 
 | Tool | Inputs and result |
 | --- | --- |

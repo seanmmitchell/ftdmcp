@@ -1,6 +1,6 @@
-# FtD MCP 0.7.0 · Combat systems
+# FtD MCP 0.8.0 · Combat systems
 
-Use the matching 0.7.0 mod and companion. Version 0.7 uses live protocol 7. The combat and [engineering tools](ENGINEERING.md) require Designer. The offline demo can test discovery, approvals and basic placement. It cannot supply combat readings or write player files.
+Use the matching 0.8.0 mod and companion. Version 0.8 uses live protocol 7. The combat and [engineering tools](ENGINEERING.md) require Designer. The offline demo can test discovery, approvals and basic placement. It cannot supply combat readings or write player files.
 
 ## Start with a copy
 
@@ -11,7 +11,11 @@ Use the matching 0.7.0 mod and companion. Version 0.7 uses live protocol 7. The 
 
 ## Apply a reviewed change
 
-Pass `Suggested` as `operations` to `preview_edit` on the same ship. Keep the returned `PreviewId` and `Receipt.OperationId`. When the receipt says `preparing`, poll `verify_edit` using that operation ID. Inspect each step, its status, affected grid and cell, material cost and reversibility. Valid independent steps can proceed when others fail. Use `dependsOn` for true prerequisites.
+Pass `Suggested` as `operations` to `preview_edit` on the same ship. Keep the returned `PreviewId` and `Receipt.OperationId`. When the receipt says `preparing`, use `verify_edit` with the same operation ID. For example, `{"operationId":"fit-1","waitMs":5000,"summary":true}` waits for review, completion, a blocker or uncertainty. Omit `waitMs` or pass zero to read immediately. The maximum is 30000 ms. The companion checks at intervals of 100 to 500 ms. A timeout returns the last observed page with `WaitExpired: true` (`waitExpired` in structured output). If no read finished, it reports the attempted ID without inventing counts. Continue checking that ID. Timing out or disconnecting only ends the wait. Never replay the edit. Inspect each step, its status, affected grid and cell, material cost and reversibility. Valid independent steps can proceed when others fail. Use `dependsOn` for true prerequisites.
+
+A local live edit preview expires after 30 minutes without review. The timer starts when preparation finishes. Reading the preview with `verify_edit`, repeating its matching preview request or an apply refused for missing approval renews it. Once expired, inspect the ship again and review a fresh preview before applying. Expiry leaves submitted edits, receipts, undo history and session approval intact. Guest proposals and incomplete uploads keep their own time limits.
+
+Set `PreviewIdleMinutes` in `%LOCALAPPDATA%\FtdMcp\ftdmcp.json` to 1–1440 minutes or 0 to disable expiry. Restart the game to reload the setting. Check `edit_status` for the effective value.
 
 After the player grants session approval in chat, use `apply_edit` with the same IDs. The example assumes the player approved modifying existing work.
 
@@ -39,9 +43,9 @@ For a material change, prefer one `preview_edit` with a `replace` selector. This
 {"shipId":"<ship>","operationId":"refit-trial-01","replace":{"min":[-2,0,-6],"max":[2,0,-2],"block":"<source GUID>","withBlock":"<replacement GUID>"}}
 ```
 
-Check the selected roots with `verify_edit`. Replacement preserves rotation and colour and requires an identical footprint. The native refit and erase shortcuts require an exact match to approved targets. Other selections use bounded dispatches with shared connectivity checks when safe. See the [test guide](RELEASE-0.7.0.md) for cancellation and undo.
+Check the selected roots with `verify_edit`. Replacement preserves rotation and colour and requires an identical footprint. The native refit and erase shortcuts require an exact match to approved targets. Other selections use bounded dispatches with shared connectivity checks when safe. See the [test guide](releases/0.8.0.md) for cancellation and undo.
 
-Use one `preview_edit` and one `apply_edit` for the whole group. All 0.7.0 builds accept an `operations` array with one `{"action":"remove","cell":[x,y,z]}` per block root. Use that form for mixed edits and guest proposals.
+Use one `preview_edit` and one `apply_edit` for the whole group. All 0.8.0 builds accept an `operations` array with one `{"action":"remove","cell":[x,y,z]}` per block root. Use that form for mixed edits and guest proposals.
 
 A local player or host can pass `remove` instead of `operations`. Inspect the region first. The examples use illustrative ship-local cells.
 
@@ -59,7 +63,7 @@ Use `allBlocks:true` in place of `block` only when the entire box should be clea
 
 Review the selected blocks and reversibility before applying. If the preview is still `preparing`, call `verify_edit` with its operation ID until it says `preview`. Apply once with the IDs and approval described above. The queue works from the outside inward and checks each target and its supports again. The batch can succeed partially. A changed or unsafe target is skipped and independent steps continue.
 
-For `pending` work, use `verify_edit` with `{"operationId":"<operation>","summary":true}` to see counts and exceptions. Omit `summary` for full results and live readback. Keep the same operation ID through timeouts.
+For `pending` work, use `verify_edit` with `{"operationId":"<operation>","summary":true}` to see counts and exceptions. Use `detail="full"` for full results and live readback. Large responses default to compact views. See [selection and paging examples](CLIENT-RELIABILITY.md#reuse-a-selection). Keep the same operation ID through timeouts.
 
 ## Missile banks
 
@@ -142,16 +146,33 @@ Use `read` during the trial and `stop` to finish early. Use `reset` to clear it.
 
 Shots and hits are deltas of game counters. The APS counter uses FtD’s internal tooltip property. Missing counters produce nulls. A hit may belong to a projectile fired before the window. Reload observations count increases in ready rounds between samples. Record a baseline, repeat from each broadside, and compare the first ten seconds with the whole trial.
 
-## Save a new personal version
+## Save the current design
 
-After pending jobs finish, confirm the new name with the player. Use `save_blueprint` on a locally authored vehicle in solo or host Designer.
+After pending jobs finish and the player asks to save, use `save_blueprint` on a locally authored vehicle in solo or host Designer. Leave out `name` to save over the ship's current design.
 
 ```json
-{"shipId":"<ship>","name":"Basalt v2","confirmSave":true}
+{"shipId":"<ship>","confirmSave":true}
 ```
 
-Use 1–60 characters starting with a letter or digit. Spaces, underscores, parentheses and hyphens are allowed. The mod writes a staged native blueprint in the active player vehicle folder, reloads and counts it, then moves it to the new name without overwriting. It reads the final file again and returns a `FileId` and total block count including subconstructs. After a timeout, use `list_blueprints` with the exact name before retrying. Saving leaves the live ship name, other files and all 15 baselines intact.
+The mod finds the saved design with the ship's name, including in subfolders, and saves over it with the game's own save. FtD raises the design's version if the ship changed and keeps the file it replaced beside it as `.blueprint_backup`. Each save replaces that backup, so it is one step back. The game's autosaves are separate. A ship with no saved design gets its first file.
+
+The save is refused, with nothing written, when:
+
+- The ship is new from a preset or a live copy, and its name already belongs to a saved design.
+- The saved design has a higher version than this ship.
+- Several saved designs share the name.
+- The ship has 30 blocks or fewer and the saved design has more. FtD's save screen has the same minimum.
+
+## Save a separate copy
+
+Pass a fresh `name` to create a new file. This never overwrites. The live ship keeps its own name, except that the first save of a new ship also names it.
+
+```json
+{"shipId":"<ship>","name":"Nightjar","confirmSave":true}
+```
+
+Use 1–60 characters starting with a letter or digit. Spaces, underscores, parentheses and hyphens are allowed. The mod writes a staged native blueprint in the active player vehicle folder, reloads and counts it, then publishes it. It reads the final file again and returns a `FileId` and total block count including subconstructs. After a timeout, use `list_blueprints` with the exact name before retrying. Saving leaves other files and all baselines intact.
 
 ## Release checks
 
-The offline suite exercises MCP discovery, approval and retry rules, parsing, clearance arithmetic, settings apply and undo on a simulated gun, plus portable compilation. The candidate still needs live solo and host/guest testing. On a copy, compare both missile banks, retune one gun and undo it, exercise AI navigation, check both broadsides, run a timed trial, save a fresh version, refuse a duplicate name, reload and compare each system.
+The offline suite exercises MCP discovery, approval and retry rules, parsing, clearance arithmetic, settings apply and undo on a simulated gun, plus portable compilation. The candidate still needs live solo and host/guest testing. On a copy, compare both missile banks, retune one gun and undo it, exercise AI navigation, check both broadsides, run a timed trial, save over the current design, save a separate copy, refuse a duplicate name, reload and compare each system.
