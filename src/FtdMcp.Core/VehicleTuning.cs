@@ -24,7 +24,12 @@ public interface IAdaptivePort
 
 public sealed class DriveTarget
 {
-    public string Grid { get; set; } = "main";
+    // VesselInspector resolves numeric IDs by value. Store the spelling used by
+    // selections and blueprint export, and compare incoming edits the same way.
+    private static string GridId(string value) =>
+        value is { Length: <=80 } && int.TryParse(value,out int id) && id>=0 ? id.ToString() : value;
+    private string grid="main";
+    public string Grid { get=>grid; set=>grid=GridId(value); }
     public int[] Cell { get; set; } = Array.Empty<int>();
     public string? ExpectedBlock { get; set; }
 
@@ -36,7 +41,7 @@ public sealed class DriveTarget
     }
 
     public bool At(string? grid,int[] cell) =>
-        Grid==(string.IsNullOrEmpty(grid)?"main":grid) && Cell.SequenceEqual(cell);
+        Grid==(string.IsNullOrEmpty(grid)?"main":GridId(grid)) && Cell.SequenceEqual(cell);
 }
 
 // Planning inputs. All fractions are unitless and chosen by the caller.
