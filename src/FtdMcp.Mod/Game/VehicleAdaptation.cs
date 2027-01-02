@@ -42,6 +42,7 @@ internal sealed class DrivePolicy
     public bool Uncertain;
     public string? Signature;
     public string? Pending;
+    private Entry[] missing=Array.Empty<Entry>();
     public void Revise()
     {
         View.Revision=Guid.NewGuid().ToString("N");
@@ -62,12 +63,57 @@ internal sealed class DrivePolicy
         bool restored=false;
         foreach (var d in Drives)
         {
-            if (!d.Changed || !ReferenceEquals(Find(ship,d.Target),d.Block)) continue;
+            if (!d.Changed || !StillAtTarget(ship,d)) continue;
             if (d.Restored(VehicleExport.Capture(d.Block))) restored=true;
         }
         if (!restored) return;
         Revise();
         Pause("Original drive settings restored. Review before reactivating.");
+    }
+
+    private static bool StillAtTarget(MainConstruct ship,Entry d)
+    {
+        try { return ReferenceEquals(Find(ship,d.Target),d.Block); }
+        catch (ArgumentException) { return false; } // The entire child grid may be gone.
+    }
+
+    // Only retire records after a reviewed save. A failed lookup alone cannot
+    // establish loss: a damaged or moved original may still be in the blueprint.
+    public Entry[] ReviewMissing(MainConstruct ship,Request? request)
+    {
+        var lost=Drives.Where(d=>(d.Changed || Uncertain) && !StillAtTarget(ship,d)).ToArray();
+        if (lost.Length!=0)
+        {
+            var originals=new HashSet<Block>(lost.Select(d=>d.Block));
+            if (VesselInspector.SurveyBlocks(ship).Any(originals.Contains))
+                throw new ArgumentException("An original drive is still on the ship. Repair or restore it before saving.");
+        }
+        if (!lost.SequenceEqual(missing))
+        {
+            missing=lost;
+            Revise();
+            Pause(lost.Length==0 ? "Drive identities restored. Review before reactivating." :
+                "Missing drives require review before saving. No settings were transferred.");
+        }
+        if (lost.Length!=0 && (request?.ConfirmSave!=true || request.PromoteTuning ||
+            request.TuningRevision!=View.Revision))
+        {
+            string cells=string.Join(", ",lost.Select(d=>d.Target.Grid+" ["+string.Join(",",d.Target.Cell)+"]"));
+            throw new ArgumentException("Missing original drives at "+cells+". No file saved. Review these roots before " +
+                "retiring their tuning records. To confirm, save without promotion using tuningRevision="+View.Revision+".");
+        }
+        if (lost.Length==0 && request?.PromoteTuning!=true && !string.IsNullOrEmpty(request?.TuningRevision))
+            throw new ArgumentException("No missing drives to retire. Review the current tuning before saving.");
+        return lost;
+    }
+
+    public void CommitRetirement(Entry[] reviewed)
+    {
+        if (reviewed.Length==0) return;
+        foreach (var d in reviewed) Drives.Remove(d);
+        missing=Array.Empty<Entry>();
+        Revise();
+        Pause("Retired missing drive records. Remaining baselines retained. Review before reactivating.");
     }
 
     public static Block? Find(MainConstruct ship,DriveTarget target)

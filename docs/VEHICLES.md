@@ -106,6 +106,8 @@ After verification, the mod may keep executing that approved policy while discon
 
 During the session, `save_blueprint` uses a detached copy with the baseline settings. To retain temporary adjustments explicitly pass `promoteTuning: true` and the matching `tuningRevision` from `TuningState.Revision`. Promotion stops the policy. Saving through the game UI bypasses the mod and can capture temporary settings.
 
+If an original drive disappears, the first save pauses adaptation and lists the affected roots. Review that list with the player. To retire those records, repeat the confirmed save with the returned `tuningRevision` and `promoteTuning: false`. A changed list requires fresh review. Retirement takes effect after file verification. A replacement keeps its own settings and the saved copy uses the original baselines of the surviving drives. Repair or restore a displaced or damaged original before saving. Promote remaining temporary settings separately if desired.
+
 ## Measure handling
 
 Use `commission_ship` with `vehicleProfile` and `mode: "baseline"`, operate the vehicle for at least ten simulation seconds, then read the result. Repeat with `mode: "compare"` under comparable load. Test port and starboard separately to avoid cancelling signed yaw rates. The report includes signed speed, altitude span, steering samples, wheel contact and profile-specific trials. The player or existing AI supplies the inputs.

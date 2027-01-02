@@ -122,7 +122,8 @@ public class Basics
     public Dictionary<Vector3i,Block> Cells=new Dictionary<Vector3i,Block>();
     public Block GetBlockViaLocalPosition(Vector3i p) => Cells.TryGetValue(p,out var b) ? b : null;
     public Block GetBlockViaLocalPosition(int x,int y,int z) => default;
-    public Block GetAliveBlockViaLocalPosition(int x,int y,int z) => default;
+    public Block GetAliveBlockViaLocalPosition(int x,int y,int z) =>
+        GetBlockViaLocalPosition(new Vector3i(x,y,z)) is { IsAlive:true, IsDeleted:false } b ? b : null;
     public SubConstruct GetSubConstructableViaLocalPosition(Vector3i p) => default;
     public Vector3i GetMin() => default;
     public Vector3i GetMax() => default;
@@ -233,7 +234,11 @@ public class PropulsionModule
     public float PlacementForceFraction, NominalMaxForce;
     public Vector3 ThrusterThrustVector;
 }
-public class Propeller : BlockWithPropulsion { public float FractionOfNominalThrustCurrentlyAvailable; }
+public class Propeller : BlockWithPropulsion, BrilliantSkies.DataManagement.DataOwnerInterfaces.ISaveableDataOwner
+{
+    public float FractionOfNominalThrustCurrentlyAvailable;
+    public BrilliantSkies.DataManagement.Serialisation.SuperSaver SaveRented() => new();
+}
 public class CommonPropulsionBlock : Block { public PropulsionSettings Propulsion; public Vector3 LocalInHullPropulsionActualForwards; }
 public class BlockWithPropulsion : CommonPropulsionBlock { public float MaxThrust; }
 public class DriveWheel : BlockWithPropulsion { public bool IsGrounded; }
@@ -301,7 +306,7 @@ public class Blueprint
 {
     public List<Blueprint> SCs;
     public int PersistentSubObjectIndex;
-    public Quaternion[] GetBLRAsQuaternions()=>default;
+    public Quaternion[] GetBLRAsQuaternions()=>new Quaternion[BLP.Length];
     public Blueprint CSI;
     public int CalculateTotalBlockCount() => 0;
     public bool IsSubConstructable() => false;
@@ -932,6 +937,31 @@ public class Block
     public AllConstruct GetConstructableOrSubConstructable() => ParentConstruct;
     public bool AccessibleSupportedFromArrayDirection(Vector3i dir,out bool support,bool check)
     { support=false;return true; }
+}
+public static class DriveFixture
+{
+    public static MainConstruct Drives()
+    {
+        var ship=new MainConstruct { IsMain=true,AllSubConstructsPerIndex=new() };
+        ship.AllBasicsRestricted=new Basics { AllSubconstructsBelowUs=new(), AliveAndDead=new(){Blocks=new()} };
+        return ship;
+    }
+    public static Propeller Drive(MainConstruct ship,int x)
+    {
+        var p=new Vector3i(x,0,0);
+        var drive=new Propeller { IsAlive=true,LocalPosition=p,ParentConstruct=ship,itemNumber=10+x };
+        ship.AllBasicsRestricted.Cells[p]=drive;
+        ship.AllBasicsRestricted.AliveAndDead.Blocks.Add(drive);
+        return drive;
+    }
+    public static void LoseDrive(MainConstruct ship,Propeller drive,bool deleted)
+    {
+        ship.AllBasicsRestricted.Cells.Remove(drive.LocalPosition);
+        drive.IsAlive=false;
+        drive.IsDeleted=deleted;
+    }
+    public static Blueprint DriveCopy() => new Blueprint { BlockIds=new[]{10,11},
+        BLP=new[]{new Vector3(0,0,0),new Vector3(1,0,0)},BLR=new[]{0,0},BlockData=Array.Empty<byte>() };
 }
 public static class RemovalFixture
 {
