@@ -60,7 +60,7 @@ internal static partial class PlanChecks
             if (op.Cell[2]<UnfundedUntil)
             {
                 SupplyChecks++;
-                return new(){Status="waiting_materials",Reversible=true,Cost=25};
+                return new(){Status="waiting_materials",Reversible=op.Cell[2]!=Irreversible,Cost=25};
             }
             if (op.Cell[2]<SlowUntil)
             {
@@ -627,6 +627,17 @@ internal static partial class PlanChecks
             edits.Tick(100);
             Must(port.Sent==(alreadyReviewed?1:0),"only an explicitly reviewed installation may run");
         }
+        var delayed=new TestPort();
+        var queue=new LiveEdits(delayed,new ReceiptStore(null));
+        var unfunded=R("preview_edit","unfunded");
+        unfunded.Operations=[Op(1)];
+        Apply(queue,queue.Execute(unfunded));
+        delayed.Irreversible=1;
+        delayed.UnfundedUntil=2;
+        queue.Tick(100);
+        Must(queue.Execute(R("verify_edit","unfunded")).Receipt!.Steps.Single().Status=="skipped" &&
+            delayed.Sent==0,"waiting for materials must not discard reviewed reversibility");
+
         var group=new TestPort();
         var engine=new LiveEdits(group,new ReceiptStore(null));
         var replace=R("preview_edit","replacement");

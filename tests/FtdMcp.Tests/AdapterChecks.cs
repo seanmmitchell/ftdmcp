@@ -139,7 +139,8 @@ internal static class AdapterChecks
         var engine=Activator.CreateInstance(editor)!;
         var freeze=editor.GetMethod("FreezeBlock",BindingFlags.NonPublic|BindingFlags.Instance)!;
         var opType=editor.Assembly.GetType("FtdMcp.Core.EditOp",true)!;
-        foreach(uint replacement in new uint[]{0,13})
+        // Remove the routine, reuse its ID for a different type, or replace its ID.
+        foreach(uint replacement in new uint[]{0,12,13})
         {
             var ship=fixture.GetMethod("WithRoutines")!.Invoke(null,null)!;
             var op=System.Text.Json.JsonSerializer.Deserialize(

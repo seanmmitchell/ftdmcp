@@ -959,7 +959,9 @@ public static class RemovalFixture
     {
         var routines=((AIMainframe)At(ship,0,0)).Pack.PackagesNotBeingRemoved;
         routines.RemoveAt(1);
-        if (replacement!=0)
+        if (replacement==12)
+            routines.Add(new LandManoeuvre {UniqueId=12,RoutineType=AiRoutineType.Manoeuvre});
+        else if (replacement!=0)
             routines.Add(new ShipManoeuvre {UniqueId=replacement,RoutineType=AiRoutineType.Manoeuvre});
     }
 
