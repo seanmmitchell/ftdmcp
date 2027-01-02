@@ -23,7 +23,8 @@ internal sealed partial class FleetDirectory
         if (bp==null || bp.IsSubConstructable() || bp.BLP==null || bp.BLP.Length==0)
             return Reply.Fail("No complete vehicle blueprint available.");
         DrivePolicies.TryGetValue(request?.ShipId??"",out var policy);
-        VehicleExport.Prepare(ship,bp,policy,request);
+        var retiring=VehicleExport.Prepare(ship,bp,policy,request);
+        bool verifySettings=policy?.View.Compensating>0 || retiring.Length>0;
         int count=bp.CalculateTotalBlockCount();
         var model=BlueprintFileModelHelp.GenerateBlueprintFileModel(bp,name);
         var stage=folder.CreateFile("FtdMcp"+Guid.NewGuid().ToString("N"));
@@ -36,7 +37,7 @@ internal sealed partial class FleetDirectory
             if (!stage.FileSource.SaveData(model,default,default)) return Reply.Fail("FtD could not write the temporary blueprint.");
             stage.FileSource.Refresh();
             var staged=stage.Load(true);
-            if (policy?.View.Compensating>0 && !VehicleExport.Same(bp,staged))
+            if (verifySettings && !VehicleExport.Same(bp,staged))
                 return Reply.Fail("Drive baseline or geometry readback mismatch. No blueprint published.");
             if (staged?.CalculateTotalBlockCount()!=count || model.SavedTotalBlockCount!=count)
                 return Reply.Fail("Native readback count mismatch. No blueprint published.");
@@ -48,11 +49,16 @@ internal sealed partial class FleetDirectory
         }
         destination.FileSource.Refresh();
         var saved=destination.Load(true);
-        if (saved?.CalculateTotalBlockCount()!=count || policy?.View.Compensating>0 && !VehicleExport.Same(bp,saved))
+        if (saved?.CalculateTotalBlockCount()!=count || verifySettings && !VehicleExport.Same(bp,saved))
             return Reply.Fail("File created but final verification failed. Inspect the library before retrying.");
+        if (policy!=null)
+        {
+            policy.Uncertain=false;
+            policy.CommitRetirement(retiring);
+        }
         if (policy!=null && request?.PromoteTuning==true)
         {
-            foreach (var d in policy.Drives)
+            foreach (var d in policy.Drives.Where(d=>d.Changed))
             {
                 d.Baseline=d.Last;
                 d.Power=d.Block.Propulsion.PowerScale.Us;

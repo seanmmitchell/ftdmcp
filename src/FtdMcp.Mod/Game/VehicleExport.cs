@@ -33,20 +33,23 @@ internal static class VehicleExport
         return copy;
     }
 
-    public static void Prepare(MainConstruct main,Blueprint bp,DrivePolicy? state,Request? request)
+    public static DrivePolicy.Entry[] Prepare(MainConstruct main,Blueprint bp,DrivePolicy? state,Request? request)
     {
+        if (state?.Pending!=null) throw new ArgumentException("Wait for current drive settings to verify before saving.");
+        if (state==null && !string.IsNullOrEmpty(request?.TuningRevision))
+            throw new ArgumentException("The reviewed tuning plan is unavailable. Inspect the ship again.");
         state?.ReconcileRestored(main);
+        var retiring=state?.ReviewMissing(main,request)??Array.Empty<DrivePolicy.Entry>();
         bool promote=request?.PromoteTuning==true;
         if (promote && (state==null || string.IsNullOrEmpty(request!.TuningRevision) ||
             request.TuningRevision!=state.View.Revision || state.View.Compensating==0))
             throw new ArgumentException("Read TuningState and explicitly confirm its current compensating revision.");
-        if (state==null) return;
-        if (state.Pending!=null) throw new ArgumentException("Wait for current drive settings to verify before saving.");
-        if (state.Uncertain && state.Drives.Any(d=>!ReferenceEquals(DrivePolicy.Find(main,d.Target),d.Block) ||
+        if (state==null) return retiring;
+        var remaining=state.Drives.Except(retiring).ToArray();
+        if (state.Uncertain && remaining.Any(d=>!ReferenceEquals(DrivePolicy.Find(main,d.Target),d.Block) ||
             !Capture(d.Block).SequenceEqual(d.Last)))
             throw new ArgumentException("An unverified drive differs from the last confirmed state. Reconcile it before saving.");
-        state.Uncertain=false;
-        foreach(var group in state.Drives.Where(d=>d.Changed).GroupBy(d=>d.Target.Grid))
+        foreach(var group in remaining.Where(d=>d.Changed).GroupBy(d=>d.Target.Grid))
         {
             var grid=group.Key=="main"?bp:Parts(bp).Skip(1).SingleOrDefault(p=>p.PersistentSubObjectIndex.ToString()==group.Key);
             if (grid==null) throw new ArgumentException("Cannot match adaptive child grid. No blueprint published.");
@@ -94,6 +97,7 @@ internal static class VehicleExport
             }
             grid.BlockData=stream.ToArray();
         }
+        return retiring;
     }
 
     public static bool Same(Blueprint source,Blueprint? saved)

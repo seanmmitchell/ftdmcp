@@ -124,7 +124,8 @@ public class Basics
     public Dictionary<Vector3i,Block> Cells=new Dictionary<Vector3i,Block>();
     public Block GetBlockViaLocalPosition(Vector3i p) => Cells.TryGetValue(p,out var b) ? b : null;
     public Block GetBlockViaLocalPosition(int x,int y,int z) => default;
-    public Block GetAliveBlockViaLocalPosition(int x,int y,int z) => default;
+    public Block GetAliveBlockViaLocalPosition(int x,int y,int z) =>
+        GetBlockViaLocalPosition(new Vector3i(x,y,z)) is { IsAlive:true, IsDeleted:false } b ? b : null;
     public SubConstruct GetSubConstructableViaLocalPosition(Vector3i p) => default;
     public Vector3i GetMin() => default;
     public Vector3i GetMax() => default;
@@ -235,7 +236,11 @@ public class PropulsionModule
     public float PlacementForceFraction, NominalMaxForce;
     public Vector3 ThrusterThrustVector;
 }
-public class Propeller : BlockWithPropulsion { public float FractionOfNominalThrustCurrentlyAvailable; }
+public class Propeller : BlockWithPropulsion, BrilliantSkies.DataManagement.DataOwnerInterfaces.ISaveableDataOwner
+{
+    public float FractionOfNominalThrustCurrentlyAvailable;
+    public BrilliantSkies.DataManagement.Serialisation.SuperSaver SaveRented() => new();
+}
 public class CommonPropulsionBlock : Block { public PropulsionSettings Propulsion; public Vector3 LocalInHullPropulsionActualForwards; }
 public class BlockWithPropulsion : CommonPropulsionBlock { public float MaxThrust; }
 public class DriveWheel : BlockWithPropulsion { public bool IsGrounded; }
@@ -303,7 +308,7 @@ public class Blueprint
 {
     public List<Blueprint> SCs;
     public int PersistentSubObjectIndex;
-    public Quaternion[] GetBLRAsQuaternions()=>default;
+    public Quaternion[] GetBLRAsQuaternions()=>new Quaternion[BLP.Length];
     public Blueprint CSI;
     public int CalculateTotalBlockCount() => 0;
     public bool IsSubConstructable() => false;
@@ -411,31 +416,44 @@ namespace BrilliantSkies.Core.Widgets
 }
 namespace BrilliantSkies.Core.Constants
 {
-    public class Get { public static Get ProfilePaths; public string ConstructsDir() => ""; }
+    public class Get { public static Get ProfilePaths=new(); public string ConstructsDir() => DriveFixture.Folder; }
 }
 namespace BrilliantSkies.Core.FilesAndFolders
 {
     public class BaseFolder<T>
     {
         public bool IsReadOnly;
-        public T CreateFile(string name) => default;
+        public T CreateFile(string name) => (T)(object)new Assets.Scripts.Persistence.BlueprintFile(name);
         public System.Collections.Generic.IEnumerable<T> GetFiles(bool asyncLoad) => default;
         public System.Collections.Generic.IEnumerable<BaseFolder<T>> GetFolders() => default;
     }
 }
 namespace Assets.Scripts
 {
-    public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones) => default; }
+    public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones) => DriveFixture.DriveCopy(); }
 }
 namespace Assets.Scripts.Persistence
 {
     public static class GameFolders
     {
-        public static BrilliantSkies.Core.FilesAndFolders.BaseFolder<BlueprintFile> GetPlayerBlueprintFolderOnly() => default;
+        public static BrilliantSkies.Core.FilesAndFolders.BaseFolder<BlueprintFile> GetPlayerBlueprintFolderOnly() => new();
     }
-    public class BlueprintFileModelHelp { public static BlueprintFileModel GenerateBlueprintFileModel(Blueprint bp,string n)=>default; }
-    public class BlueprintFileModel { public int SavedTotalBlockCount; }
-    public class Source { public bool SaveData(BlueprintFileModel m,int f,int p)=>false; public void Refresh() {} }
+    public class BlueprintFileModelHelp
+    {
+        public static BlueprintFileModel GenerateBlueprintFileModel(Blueprint bp,string n)=>new(){Data=bp.BlockData};
+    }
+    public class BlueprintFileModel { public int SavedTotalBlockCount; public byte[] Data; }
+    public class Source
+    {
+        public string Path;
+        public bool SaveData(BlueprintFileModel m,int f,int p)
+        {
+            using var stream=System.IO.File.Open(Path,System.IO.FileMode.CreateNew);
+            stream.Write(m.Data,0,m.Data.Length);
+            return true;
+        }
+        public void Refresh() {}
+    }
     public class BlueprintFile
     {
         public Source FileSource;
@@ -443,8 +461,18 @@ namespace Assets.Scripts.Persistence
         public string Name;
         public int BlockCount;
         public int GetAlternativeSourceId() => -1;
-        public string TempGetFilePath() => "";
-        public Blueprint Load(bool imposeName) => default;
+        public BlueprintFile(string name)
+        {
+            FileSource=new Source {Path=System.IO.Path.Combine(DriveFixture.Folder,name+".blueprint")};
+        }
+        public string TempGetFilePath() => FileSource.Path;
+        public Blueprint Load(bool imposeName)
+        {
+            var bp=DriveFixture.DriveCopy();
+            bp.BlockData=++DriveFixture.Reads==DriveFixture.CorruptAt ? new byte[]{99} :
+                System.IO.File.ReadAllBytes(FileSource.Path);
+            return bp;
+        }
     }
 }
 namespace Newtonsoft.Json
@@ -934,6 +962,41 @@ public class Block
     public AllConstruct GetConstructableOrSubConstructable() => ParentConstruct;
     public bool AccessibleSupportedFromArrayDirection(Vector3i dir,out bool support,bool check)
     { support=false;return true; }
+}
+public static class DriveFixture
+{
+    // The offline save test supplies a unique temporary folder and can corrupt
+    // either readback while leaving the reported block count unchanged.
+    public static string Folder;
+    public static int Reads,CorruptAt;
+    public static void Large(MainConstruct ship)
+    {
+        var list=ship.AllBasicsRestricted.AliveAndDead.Blocks;
+        var filler=new Block();
+        while (list.Count<=200000) list.Add(filler);
+    }
+    public static MainConstruct Drives()
+    {
+        var ship=new MainConstruct { IsMain=true,AllSubConstructsPerIndex=new(),CreatorDetails=new(){IsMine=true} };
+        ship.AllBasicsRestricted=new Basics { AllSubconstructsBelowUs=new(), AliveAndDead=new(){Blocks=new()} };
+        return ship;
+    }
+    public static Propeller Drive(MainConstruct ship,int x)
+    {
+        var p=new Vector3i(x,0,0);
+        var drive=new Propeller { IsAlive=true,LocalPosition=p,ParentConstruct=ship,itemNumber=10+x };
+        ship.AllBasicsRestricted.Cells[p]=drive;
+        ship.AllBasicsRestricted.AliveAndDead.Blocks.Add(drive);
+        return drive;
+    }
+    public static void LoseDrive(MainConstruct ship,Propeller drive,bool deleted)
+    {
+        ship.AllBasicsRestricted.Cells.Remove(drive.LocalPosition);
+        drive.IsAlive=false;
+        drive.IsDeleted=deleted;
+    }
+    public static Blueprint DriveCopy() => new Blueprint { BlockIds=new[]{10,11},
+        BLP=new[]{new Vector3(0,0,0),new Vector3(1,0,0)},BLR=new[]{0,0},BlockData=Array.Empty<byte>() };
 }
 public static class RemovalFixture
 {
