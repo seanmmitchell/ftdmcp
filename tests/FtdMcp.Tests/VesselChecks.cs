@@ -79,6 +79,17 @@ public static class VesselChecks
         Require(trial.Baseline == reference && trial.Comparison == null && trial.Delta == null,"fresh comparison retains only the baseline");
         for (int i=0;i<=20;i++) trial.Observe(22+i*.5,2,new VesselSample { Roll=1 });
         Require(trial.Matched && trial.Comparison?.RollMean == 1,"repeat trial on an unchanged vessel");
+        var completed=trial.Comparison;
+        trial.Start("read");
+        trial.Observe(35,2,new VesselSample { Roll=9 });
+        Require(trial.Window().Samples==1 && trial.Matched && trial.Comparison==completed &&
+            trial.Delta!=null,"idle read lost the comparison or mixed sample windows");
+        for(int i=1;i<=20;i++) trial.Observe(35+i*.5,2,new VesselSample { Roll=9 });
+        Require(trial.Window().RollMean==9 && trial.Comparison==completed,"idle read replaced the comparison");
+        trial.Observe(49,3,new VesselSample());
+        Require(trial.Comparison==null && trial.Baseline==reference,"signature change across idle gap");
+        for(int i=1;i<=20;i++) trial.Observe(49+i*.5,3,new VesselSample { Roll=1 });
+        Require(trial.Matched,"new comparison after signature change");
         trial.ClearWindow();
         Require(trial.Window().Samples==0 && trial.Baseline!=null && !trial.Matched,"configuration invalidates comparison");
         trial.Observe(21.5,2,new VesselSample());
