@@ -2,6 +2,8 @@
 
 Try **“Build a new sleek cruiser”** to start with **Mistral**. Its low, narrow bridge leaves room for a walkway on both sides. A 9 m pad sits aft, with 9 m and 7 m pads forward. Try widening the bridge wings by one block on each side, then walk the deck to check clearance before adding another level.
 
+These names label the starting designs. Each ship you build from one gets its own name.
+
 Use a style and a class to choose a starting shape. Each ship leaves room for your own equipment. The pad sizes mark space on deck. Check the available depth before cutting through a deck for a module. Test the fitted propulsion, power and controls along with flotation, trim and turning in Designer. Style names describe design intent. Speed and protection depend on how you finish the ship.
 
 Open the [interactive gallery](gallery.html) to compare the sloped sides and bow, then inspect sections through the machinery and helm. Each working copy has an aft wheelhouse opening, two metres of headroom, a helm seat and a manual controller. Open the hatch and use the ladder to reach the aisle between the two fuel engines. There are two fuel boxes. Material availability comes from the game. All ships have a rudder. Surface ships carry 2, 4, 6, 10 or 16 propellers in ascending class order.
@@ -43,7 +45,7 @@ These are manual starters without automatic depth hold. On a live copy, use [`co
 
 ## Make a personal variant
 
-Each preview starts from a copy. Use “Make it longer” for 10 m more length or “Make it wider” for 2 m more beam. The reverse commands are “Make it shorter” and “Make it narrower”. Check the pad sizes after resizing. Once you say “Build it”, point at your ship, press B and save your changes in Designer under a new name. The next request for the same style and class starts from the same baseline.
+Each preview starts from a copy. Use “Make it longer” for 10 m more length or “Make it wider” for 2 m more beam. The reverse commands are “Make it shorter” and “Make it narrower”. Check the pad sizes after resizing. Once you say “Build it”, point at your ship, press B and save your changes in Designer. The next request for the same style and class starts from the same baseline.
 
 To compare two variants, say “Build two sleek frigates” and then “Make ship two longer”. Use the [MCP workflow](../docs/USAGE.md#iterate-with-mcp) to compare different classes, bring in a saved blueprint or duplicate one of your live ships before editing.
 

@@ -45,6 +45,8 @@ public sealed class ShipDraft
     // Native snapshots never cross the bridge. They stay on the game thread until cancelled or spawned.
     public object? Snapshot { get; }
     public ShipRequirements? Requirements { get; }
+    // Loaded from this player's saved blueprint under its own name, so saving continues that design.
+    public bool FromFile { get; set; }
 
     public ShipDraft(FleetDesign dimensions, object snapshot, int blockCount)
     {
@@ -84,16 +86,24 @@ public sealed class ShipDraft
         return this;
     }
 
-    public static ShipDraft Group(ShipOrder[]? orders, Func<ShipOrder,ShipDraft> import, bool allowLarge = false)
+    public static ShipDraft Group(ShipOrder[]? orders, Func<ShipOrder,ShipDraft> import, bool allowLarge = false,
+        Func<IEnumerable<string>>? used = null)
     {
         if (orders == null || orders.Length == 0 || orders.Any(o => o == null))
             throw new ArgumentException("Choose at least one valid blueprint.");
         if (!allowLarge && orders.Length > DefaultShipBudget)
             throw new ArgumentException("Preview up to four ships or explicitly pass override=true.");
+        foreach (var o in orders.Where(o => o.Name != null)) o.Name = ShipOrder.ValidateName(o.Name!);
+        var taken = new HashSet<string>(orders.Where(o => o.Name != null).Select(o => o.Name!),StringComparer.OrdinalIgnoreCase);
+        if (used != null && orders.Any(o => o.Name == null && o.ShipId == null && o.FileId == null)) taken.UnionWith(used());
         var copies = orders.Select(o =>
         {
-            if (o.Name != null) o.Name = ShipOrder.ValidateName(o.Name);
-            if (o.ShipId == null && o.FileId == null) return new ShipDraft(o.DesignId,o.Length,o.Beam,o.Name,o.Requirements);
+            if (o.ShipId == null && o.FileId == null)
+            {
+                string name = o.Name ?? ShipNames.Suggest(Catalog.Find(o.DesignId),taken);
+                taken.Add(name);
+                return new ShipDraft(o.DesignId,o.Length,o.Beam,name,o.Requirements);
+            }
             if (o.Requirements != null) throw new ArgumentException("Requirements can only be checked on generated presets.");
             if ((o.ShipId != null && o.FileId != null) || !string.IsNullOrEmpty(o.DesignId) || o.Length != 0 || o.Beam != 0)
                 throw new ArgumentException("Select exactly one source. Only a preset may be resized.");

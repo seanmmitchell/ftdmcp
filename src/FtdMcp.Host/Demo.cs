@@ -40,6 +40,7 @@ public sealed partial class DemoDesigner(DemoBoard board, string player) : IDesi
         ? "Another block occupies the preview area." : null;
     public void Show(Deck? deck) { }
     public void ShowShip(ShipDraft? draft) { }
+    public IEnumerable<string> UsedNames() => board.Fleet.Values.Concat(board.Files.Values).Select(s => s.Design.Name);
 
     private static int BaseCount(ShipDraft m) => (m.Snapshot as Snapshot)?.BaseCount ?? m.Blocks.Count;
     private ShipReading Read(ShipDraft m) => new() { ShipId = m.Id, Name = m.Design.Name,
@@ -70,7 +71,13 @@ public sealed partial class DemoDesigner(DemoBoard board, string player) : IDesi
         if (request.Action == "blueprints")
             return ShipReading.Page(board.Files.Select(f => new ShipReading { FileId = f.Key, Name = f.Value.Design.Name,
                 Blocks = BaseCount(f.Value) }),request.Offset,request.Name);
-        if (request.Action == "ships") return ShipReading.Page(board.Fleet.Values.Select(Read),request.Offset,request.Name);
+        if (request.Action == "ships")
+        {
+            var page = ShipReading.Page(board.Fleet.Values.Select(Read),request.Offset,request.Name);
+            if (board.Fleet.TryGetValue(selected,out var mine))
+                page.CurrentShip = new CurrentShip { ShipId = mine.Id, Name = mine.Design.Name, Reason = "In build mode" };
+            return page;
+        }
         if (request.ShipId == null || !board.Fleet.TryGetValue(request.ShipId, out var ship)) return Reply.Fail("Unknown demo ship.");
         if (request.Action == "edit_ship")
         {

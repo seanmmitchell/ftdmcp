@@ -189,6 +189,7 @@ internal sealed partial class Designer : IDesigner, IDisposable, ILiveDesigner, 
         if (!yard.Active) throw new ArgumentException("Open Designer to preview a copy.");
         return directory.Import(order);
     }
+    public IEnumerable<string> UsedNames() => directory.UsedNames();
     public void ShowShip(ShipDraft? draft) => yard.Show(draft);
     public Reply Spawn(ShipDraft draft) => directory.Submit(yard,draft);
     public void Dispose()

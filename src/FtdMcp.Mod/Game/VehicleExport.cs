@@ -51,7 +51,8 @@ internal static class VehicleExport
             throw new ArgumentException("An unverified drive differs from the last confirmed state. Reconcile it before saving.");
         foreach(var group in remaining.Where(d=>d.Changed).GroupBy(d=>d.Target.Grid))
         {
-            var grid=group.Key=="main"?bp:Parts(bp).Skip(1).SingleOrDefault(p=>p.PersistentSubObjectIndex.ToString()==group.Key);
+            // Docked drones follow the ship's own grids, and their grids are numbered from 1 again.
+            var grid=group.Key=="main"?bp:Parts(bp).Skip(1).FirstOrDefault(p=>p.PersistentSubObjectIndex.ToString()==group.Key);
             if (grid==null) throw new ArgumentException("Cannot match adaptive child grid. No blueprint published.");
             var replace=new Dictionary<int,DrivePolicy.Entry>();
             var rotations=grid.GetBLRAsQuaternions();

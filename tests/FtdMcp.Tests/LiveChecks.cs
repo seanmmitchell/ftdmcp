@@ -291,6 +291,11 @@ internal static class LiveChecks
         }
         var save=new Request { Action="save_blueprint",Protocol=LiveEdits.Protocol,ShipId="a",Name="Basalt v2",ConfirmSave=true };
         Assert(engine.Execute(save).Ok,"fresh name");
+        save.Name=null;
+        Assert(engine.Execute(save).Ok,"save over the current design");
+        save.ConfirmSave=false;
+        Assert(!engine.Execute(save).Ok,"saving over still needs confirmation");
+        save.ConfirmSave=true;
         port.Blocked=true;
         Assert(!engine.Execute(save).Ok,"native denial");
         port.Blocked=false;

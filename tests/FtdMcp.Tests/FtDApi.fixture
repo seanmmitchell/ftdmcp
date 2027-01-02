@@ -147,7 +147,8 @@ public class SubConstruct : AllConstruct
     public Quaternion SpawnedLocalRotation;
 }
 public class ObjectId { public int Id; }
-public class Force { public MaterialInfo Material; public MainConstruct C; public bool IsInPlay; public ObjectId Id, FactionId; }
+public class ForceMothershipAndDrone { public List<Force> Drones=new(); public IEnumerable<Force> AllDrones() => Drones; }
+public class Force { public ForceMothershipAndDrone MothershipAndDrone=new(); public MaterialInfo Material; public MainConstruct C; public bool IsInPlay; public ObjectId Id, FactionId; public void ChangeNameAndFlowDown(string name) => C.blueprintName=name; }
 public class ForceManager
 {
     public static ForceManager Instance;
@@ -161,6 +162,13 @@ public class ForceManager
         var ship=new MainConstruct { Team=GAME_STATE.MyTeam };
         ship.Force=new Force { Id=new ObjectId { Id=7 },C=ship,IsInPlay=true };
         Instance=new ForceManager { forces=new List<Force>{ship.Force} };
+        return ship;
+    }
+    public static MainConstruct Join(ObjectId id,Creator creator,string name,int version)
+    {
+        var ship=new MainConstruct { Team=GAME_STATE.MyTeam,CreatorDetails=creator,blueprintName=name,Version=version,TestBlocks=100 };
+        ship.Force=new Force { Id=id,C=ship,IsInPlay=true };
+        Instance.forces.Add(ship.Force);
         return ship;
     }
     public static void Rebind(MainConstruct ship) => ship.Force.Id.Id++;
@@ -191,7 +199,12 @@ public class MainConstruct : AllConstruct
     public BoardSection GetBoardSection() => default;
     public Force Force;
     public Force GetForce() => Force;
-    public string GetBlueprintName() => "";
+    public string blueprintName="";
+    public int Version, TestBlocks=1;
+    public bool designChanged { get; set; }
+    public string GetBlueprintName() => blueprintName;
+    public int GetBlueprintVersion() => Version;
+    public void NotifySaved(string name) { if (designChanged) { designChanged=false; Version++; } blueprintName=name; }
     public MainConstruct iBlockTypeStorage, PowerUsageCreationAndFuelRestricted;
     public Store<Block> ControllerStore, ChairStore, FuelEngineStore, AllAmmoControllersStore, ElectricEngineStore, SimpleCannonStore;
     public Store<PropulsionModule> PropulsionStore;
@@ -310,7 +323,9 @@ public class Blueprint
     public int PersistentSubObjectIndex;
     public Quaternion[] GetBLRAsQuaternions()=>new Quaternion[BLP.Length];
     public Blueprint CSI;
-    public int CalculateTotalBlockCount() => 0;
+    public int CalculateTotalBlockCount() => TotalBlockCount;
+    public int blueprintVersion;
+    public bool TestDrones, designChanged;
     public bool IsSubConstructable() => false;
     public int MaterialProcurement0To100;
     public Blueprint() {}
@@ -378,6 +393,19 @@ namespace BrilliantSkies.Ftd.Modes.Common.LoadSaveUis
             object team, bool intoChair, bool slowBuild, bool creative) {}
     }
 }
+namespace BrilliantSkies.Ftd.Avatar
+{
+    public enum FindingReference { None, Avatar, Camera, CameraCursor }
+    public interface I_All_bConstructableSelector { MainConstruct Get_LookC_CloseC(FindingReference reference); }
+    public interface I_All_cInterface { I_All_bConstructableSelector Get_I_All_ConstructableSelector(); }
+    public class ClientInterface : I_All_cInterface, I_All_bConstructableSelector
+    {
+        public static MainConstruct Nearest;
+        public static I_All_cInterface GetInterface() => new ClientInterface();
+        public I_All_bConstructableSelector Get_I_All_ConstructableSelector() => this;
+        public MainConstruct Get_LookC_CloseC(FindingReference reference) => reference==FindingReference.Camera ? Nearest : null;
+    }
+}
 namespace BrilliantSkies.Ftd.Avatar.Build
 {
     public class SavedSubObject { public SavedSubObject(Blueprint data) {} }
@@ -416,40 +444,53 @@ namespace BrilliantSkies.Core.Widgets
 }
 namespace BrilliantSkies.Core.Constants
 {
-    public class Get { public static Get ProfilePaths=new(); public string ConstructsDir() => DriveFixture.Folder; }
+    public class Get { public static Get ProfilePaths=new Get(); public static string Dir=""; public string ConstructsDir() => Dir; }
 }
 namespace BrilliantSkies.Core.FilesAndFolders
 {
     public class BaseFolder<T>
     {
         public bool IsReadOnly;
-        public T CreateFile(string name) => (T)(object)new Assets.Scripts.Persistence.BlueprintFile(name);
-        public System.Collections.Generic.IEnumerable<T> GetFiles(bool asyncLoad) => default;
-        public System.Collections.Generic.IEnumerable<BaseFolder<T>> GetFolders() => default;
+        public string Dir="";
+        public Func<string,T> Open;
+        public T CreateFile(string name) => Open(System.IO.Path.Combine(Dir,name+".blueprint"));
+        public System.Collections.Generic.IEnumerable<T> GetFiles(bool asyncLoad)
+        { foreach (var f in System.IO.Directory.GetFiles(Dir,"*.blueprint")) yield return Open(f); }
+        public System.Collections.Generic.IEnumerable<BaseFolder<T>> GetFolders()
+        { foreach (var d in System.IO.Directory.GetDirectories(Dir)) yield return new BaseFolder<T> { Dir=d,Open=Open }; }
     }
 }
 namespace Assets.Scripts
 {
-    public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones) => DriveFixture.DriveCopy(); }
+    public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones)
+    {
+        var bp=DriveFixture.DriveCopy();
+        bp.blueprintName=c.blueprintName; bp.blueprintVersion=c.Version; bp.TotalBlockCount=c.TestBlocks;
+        bp.TestDrones=drones; bp.designChanged=c.designChanged;
+        return bp;
+    } }
 }
 namespace Assets.Scripts.Persistence
 {
     public static class GameFolders
     {
-        public static BrilliantSkies.Core.FilesAndFolders.BaseFolder<BlueprintFile> GetPlayerBlueprintFolderOnly() => new();
+        public static BrilliantSkies.Core.FilesAndFolders.BaseFolder<BlueprintFile> GetPlayerBlueprintFolderOnly() =>
+            new BrilliantSkies.Core.FilesAndFolders.BaseFolder<BlueprintFile> { Dir=BrilliantSkies.Core.Constants.Get.Dir,Open=p=>new BlueprintFile(p) };
     }
-    public class BlueprintFileModelHelp
-    {
-        public static BlueprintFileModel GenerateBlueprintFileModel(Blueprint bp,string n)=>new(){Data=bp.BlockData};
-    }
-    public class BlueprintFileModel { public int SavedTotalBlockCount; public byte[] Data; }
+    public class BlueprintFileModelHelp { public static BlueprintFileModel GenerateBlueprintFileModel(Blueprint bp,string n)
+        { bp.blueprintName=n; return new BlueprintFileModel { SavedTotalBlockCount=bp.TotalBlockCount,Blueprint=bp }; } }
+    public class BlueprintFileModel { public int SavedTotalBlockCount; public Blueprint Blueprint; }
+    // Files hold "version|blocks|drones", then any block data. Saving copies an existing file to _backup first, as FtD does.
     public class Source
     {
         public string Path;
+        public static bool Fail;
         public bool SaveData(BlueprintFileModel m,int f,int p)
         {
-            using var stream=System.IO.File.Open(Path,System.IO.FileMode.CreateNew);
-            stream.Write(m.Data,0,m.Data.Length);
+            if (Fail && System.IO.File.Exists(Path)) return false;
+            if (System.IO.File.Exists(Path)) System.IO.File.Copy(Path,Path+"_backup",true);
+            System.IO.File.WriteAllText(Path,m.Blueprint.blueprintVersion+"|"+m.SavedTotalBlockCount+"|"+m.Blueprint.TestDrones+(m.Blueprint.designChanged?"|changed":"")+
+                (m.Blueprint.BlockData.Length>0?"|data:"+Convert.ToBase64String(m.Blueprint.BlockData):""));
             return true;
         }
         public void Refresh() {}
@@ -457,20 +498,25 @@ namespace Assets.Scripts.Persistence
     public class BlueprintFile
     {
         public Source FileSource;
-        public bool Corrupt, MadeByReforged, Exists;
+        public bool Corrupt, MadeByReforged;
+        public bool Exists => System.IO.File.Exists(FileSource.Path);
         public string Name;
-        public int BlockCount;
-        public int GetAlternativeSourceId() => -1;
-        public BlueprintFile(string name)
+        public int BlockCount, Version;
+        public BlueprintFile(string path)
         {
-            FileSource=new Source {Path=System.IO.Path.Combine(DriveFixture.Folder,name+".blueprint")};
+            FileSource=new Source { Path=path };
+            Name=System.IO.Path.GetFileNameWithoutExtension(path);
+            if (Exists) Version=int.Parse(System.IO.File.ReadAllText(path).Split('|')[0]);
         }
+        public int GetAlternativeSourceId() => -1;
         public string TempGetFilePath() => FileSource.Path;
+        public bool Save(Blueprint bp) => FileSource.SaveData(BlueprintFileModelHelp.GenerateBlueprintFileModel(bp,Name),0,0);
         public Blueprint Load(bool imposeName)
         {
+            var parts=System.IO.File.ReadAllText(FileSource.Path).Split('|');
             var bp=DriveFixture.DriveCopy();
-            bp.BlockData=++DriveFixture.Reads==DriveFixture.CorruptAt ? new byte[]{99} :
-                System.IO.File.ReadAllBytes(FileSource.Path);
+            bp.blueprintName=Name; bp.blueprintVersion=int.Parse(parts[0]); bp.TotalBlockCount=int.Parse(parts[1]);
+            bp.BlockData=++DriveFixture.Reads==DriveFixture.CorruptAt ? new byte[]{99} : DriveFixture.SavedData(FileSource.Path);
             return bp;
         }
     }
@@ -965,10 +1011,14 @@ public class Block
 }
 public static class DriveFixture
 {
-    // The offline save test supplies a unique temporary folder and can corrupt
-    // either readback while leaving the reported block count unchanged.
-    public static string Folder;
+    // The drive save test can corrupt any one readback while leaving the
+    // reported block count unchanged.
     public static int Reads,CorruptAt;
+    public static byte[] SavedData(string path)
+    {
+        var last=System.IO.File.ReadAllText(path).Split('|')[^1];
+        return last.StartsWith("data:") ? Convert.FromBase64String(last.Substring(5)) : Array.Empty<byte>();
+    }
     public static void Large(MainConstruct ship)
     {
         var list=ship.AllBasicsRestricted.AliveAndDead.Blocks;
@@ -981,7 +1031,33 @@ public static class DriveFixture
         ship.AllBasicsRestricted=new Basics { AllSubconstructsBelowUs=new(), AliveAndDead=new(){Blocks=new()} };
         return ship;
     }
-    public static Propeller Drive(MainConstruct ship,int x)
+    public static SubConstruct Child(MainConstruct ship,int index)
+    {
+        var child=new SubConstruct { Main=ship,PersistentSubConstructIndex=index,
+            AllBasicsRestricted=new Basics { AllSubconstructsBelowUs=new(), AliveAndDead=new(){Blocks=new()} } };
+        ship.AllSubConstructsPerIndex.Add(child);
+        ship.AllBasicsRestricted.AllSubconstructsBelowUs.Add(child);
+        return child;
+    }
+    public static void Dock(MainConstruct ship,MainConstruct drone)
+    {
+        ship.Force??=new Force { C=ship };
+        drone.Force??=new Force { C=drone };
+        ship.Force.MothershipAndDrone.Drones.Add(drone.Force);
+    }
+    // FtD appends docked drones after the ship's own child grids and numbers each vehicle's grids from 1.
+    public static Blueprint DroneCopy()
+    {
+        Blueprint Grid(int index) { var bp=DriveCopy(); bp.PersistentSubObjectIndex=index; return bp; }
+        var ship=DriveCopy();
+        var drone=Grid(1);
+        drone.SCs=new List<Blueprint>{Grid(1)};
+        ship.SCs=new List<Blueprint>{Grid(1),drone};
+        return ship;
+    }
+    public static byte[] PartData(Blueprint ship,bool drone) =>
+        (drone ? ship.SCs[1].SCs[0] : ship.SCs[0]).BlockData;
+    public static Propeller Drive(AllConstruct ship,int x)
     {
         var p=new Vector3i(x,0,0);
         var drive=new Propeller { IsAlive=true,LocalPosition=p,ParentConstruct=ship,itemNumber=10+x };

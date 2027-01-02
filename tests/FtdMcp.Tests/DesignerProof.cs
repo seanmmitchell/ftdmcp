@@ -56,7 +56,7 @@ internal static class DesignerProof
         var plan=await Call("preview_fleet",new { state.Target, ships=new[] {
             new {designId="sleek-frigate",length=57},new {designId="sleek-frigate",length=67} } });
         var spawned=await Call("apply_build",new { plan.Target,plan.PreviewId });
-        Need(spawned.Ships is {Length:2} && spawned.Ships.All(x=>x.Name=="Sirocco") &&
+        Need(spawned.Ships is {Length:2} && spawned.Ships.All(x=>!ShipNames.IsPreset(x.Name)) &&
             spawned.Ships[0].ShipId!=spawned.Ships[1].ShipId,"Spawn not certain. Never repeat a spawn automatically.");
         var pair=spawned.Ships!.OrderBy(s=>s.Blocks).ToArray();
         string shipId=pair[0].ShipId;

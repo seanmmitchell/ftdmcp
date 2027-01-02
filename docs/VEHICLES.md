@@ -108,6 +108,8 @@ After verification, the mod may keep executing that approved policy while discon
 
 During the session, `save_blueprint` uses a detached copy with the baseline settings. To retain temporary adjustments explicitly pass `promoteTuning: true` and the matching `tuningRevision` from `TuningState.Revision`. Promotion stops the policy. Saving through the game UI bypasses the mod and can capture temporary settings.
 
+Saving over a design includes docked drones with their current settings. If one has temporary or unverified drive settings, the save is refused. Wait for any adjustment to verify, then undo them, or save that drone first and promote its tuning.
+
 If a temporarily adjusted drive disappears, the first save pauses adaptation and lists the affected roots. This also applies to missing tracked drives when the last adjustment is unverified. Review that list with the player. To retire those records, repeat the confirmed save with the returned `tuningRevision` and `promoteTuning: false`. A changed list requires fresh review. Retirement takes effect after file verification. A replacement keeps its own settings and the saved copy uses the original baselines of the surviving drives. Repair or restore a displaced or damaged original before saving. Promote remaining temporary settings separately if desired.
 
 ## Measure handling
