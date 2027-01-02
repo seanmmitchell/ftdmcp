@@ -1000,6 +1000,24 @@ public static class DriveFixture
 }
 public static class RemovalFixture
 {
+    public static MainConstruct WithHydrofoils(int count)
+    {
+        var ship=Beams();
+        ship.ControllerStore=new Store<Block>();
+        ship.PowerUsageCreationAndFuel=new PowerData { Users=new(),Creators=new(),MaxPower=500 };
+        ship.StorageRestricted.Fuel=new Storage();
+        for(int i=0;i<count;i++)
+        {
+            var loc=new Vector3i(i,0,1);
+            var fin=new Hydrofoil { LocalPosition=loc,LocalPositions=new[]{loc},LocalPositionsCount=1,
+                ParentConstruct=ship,item=ship.Item,IsAlive=true,CurrentHealth=10,MaximumHealth=10,
+                Responder=new(){PowerScale=new(){Min=0,Max=1,Us=1}} };
+            ship.AllBasics.Cells.Add(loc,fin);
+            ship.AllBasics.AliveAndDead.Blocks.Add(fin);
+        }
+        return ship;
+    }
+
     public static MainConstruct WithRoutines()
     {
         var ship=LiveBridge();

@@ -109,7 +109,7 @@ internal sealed partial class VesselInspector
             remove ? "Source removal depends on verification of every destination block and setting." : "Copy into empty space.";
         return Data(mode+" Review Suggested with preview_edit. Deferred checks may fail. Verify the final receipt and system links. Run commission_ship after placement to assess the new installation.",
             new { Grid=gridId, SourceCount=old.Length, PlacementCount=ordered.Length,
-                ExistingVehicle=StartupReport(ship),ProjectedDrive=steps.Length<=256?Forecast(ship,new Request { Operations=steps }):null,
+                ExistingVehicle=StartupReport(ship),ProjectedDrive=steps.Length<=ForecastLimit?Forecast(ship,new Request { Operations=steps }):null,
                 ConfigurationCount=ordered.Count(p=>p.Settings.Count>0), ClearsFirst=overlap, Atomic=false,
                 Recheck=new[]{"support","connections","power","clearance","limits"} },ops:steps);
     }

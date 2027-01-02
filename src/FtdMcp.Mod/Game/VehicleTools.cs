@@ -12,6 +12,14 @@ internal sealed partial class VesselInspector
         return request.Action=="fit_propulsion" ? FitPair(ship,request) : ControlProfile(ship,request);
     }
 
+    private static object? OptionalForecast(MainConstruct ship,EditOp[]? steps,List<string> warnings)
+    {
+        if (steps==null || steps.Length==0) return null;
+        if (steps.Length<=ForecastLimit) return Forecast(ship,new Request { Operations=steps });
+        warnings.Add($"Forecast omitted. The {steps.Length} suggested operations exceed the limit of {ForecastLimit}.");
+        return null;
+    }
+
     private static Reply ControlProfile(MainConstruct ship,Request r)
     {
         var profile=VehicleProfiles.Get(r.Plan);
@@ -113,6 +121,8 @@ internal sealed partial class VesselInspector
             PlanControls(ship,r,ops,warnings);
         }
         if (budget.Balance<0) warnings.Add("Simultaneous full propulsion exceeds sampled capacity.");
+        var suggested=ops.ToArray();
+        var forecast=r.Tuning==null?null:OptionalForecast(ship,suggested,warnings);
         return Data("Review Suggested with preview_edit. Existing movement and combat behaviour are retained unless explicitly supplied. Verify manual authority, waypoints and stability with a live trial.",
             new { VehicleProfile=r.Plan, ManualController=manual, AiSettings=ai, profile.Guidance,
                 TargetFreeboard=r.Budget,DeckY=r.Length,HeightSetPoint=setPoint,
@@ -120,8 +130,8 @@ internal sealed partial class VesselInspector
                     Override=p.Controller.FakeSetPointInUse.Us,SetPoint=p.Controller.FakeSetPoint.Us }).ToArray(),
                 Controllers=helms.Take(PageSize).Select(h=>new { Block=Locator(h),Settings=NativeEditor.VehicleSettings(h,null) }).ToArray(),
                 Mainframes=brains.Take(PageSize).Select(m=>new { Block=Locator(m),Settings=NativeEditor.CombatSettings(m,null) }).ToArray(),
-                FullDrive=budget.Report(), Forecast=r.Tuning!=null && ops.Count>0 ? Forecast(ship,new Request { Operations=ops.ToArray() }) : null,
-                Warnings=warnings },null,ops.ToArray());
+                FullDrive=budget.Report(), Forecast=forecast,
+                Warnings=warnings },null,suggested);
     }
 
     private static Reply FitPair(MainConstruct ship,Request r)
@@ -200,11 +210,12 @@ internal sealed partial class VesselInspector
             ops.Add(place);
         }
         var suggested=issues.Count==0 ? ops.ToArray() : null;
+        var forecast=OptionalForecast(ship,suggested,warnings);
         return Data("Use one preview with editApproved on apply. Drive power and steering are written in the placement callback. Check the receipt and test straight drive and both turns under load.",
             new { Block=name, Anchors=pair, RequestedReservePercent=Reserve(r), Scale=scale, PairPeak=Round(draw(scale)),
                 ExistingMatchingCount=mounted.Count, PeakBeforeLimits=Round(replacedPeak+(2-mounted.Count)*draw(max)/2),
                 Current=budget.Report(), ProjectedReserve=Round(budget.Balance+replacedPeak+released-draw(scale)-bank.Sum(d=>d.Draw(d.Power*factor))),
-                Issues=issues,Warnings=warnings, Forecast=suggested!=null ? Forecast(ship,new Request { Operations=suggested }) : null },
+                Issues=issues,Warnings=warnings, Forecast=forecast },
             null,suggested);
     }
 }

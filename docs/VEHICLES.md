@@ -64,6 +64,8 @@ The estimate assumes simultaneous peak draw on recognized propellers, jets, ion 
 
 ## Review existing designs and tune the full vehicle
 
+`configure_vehicle` and `fit_propulsion` return the complete proposal when it exceeds 256 operations. In that case `Forecast` is omitted from the calculation and `Warnings` explains the limit. Review the full proposal with `preview_edit`.
+
 On a live blueprint, check the spawn or inspection advice and run `commission_ship`. For a captured subsystem, `stamp_assembly` returns the existing vehicle assessment and projected drive budget for plans up to 256 steps. It carries supported captured settings forward. Inspect the receipt and commission again after placement. These reviews leave imported files and presets unchanged.
 
 Omit `tuning` from `configure_vehicle` to leave propulsion alone. Include `tuning: {}` for the default drive proposal, or choose settings such as these.

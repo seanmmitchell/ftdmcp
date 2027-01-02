@@ -24,10 +24,12 @@ internal sealed partial class VesselInspector
         return notes.ToArray();
     }
 
+    private const int ForecastLimit=256;
+
     private static object? Forecast(MainConstruct ship, Request r)
     {
         if (r.Operations == null || r.Operations.Length == 0) return null;
-        if (r.Operations.Length > 256) throw new ArgumentException("Forecast up to 256 operations at once.");
+        if (r.Operations.Length > ForecastLimit) throw new ArgumentException($"Forecast up to {ForecastLimit} operations at once.");
         double total = 0;
         int guns = 0, other = 0;
         var demand = new DriveBudget(ship);

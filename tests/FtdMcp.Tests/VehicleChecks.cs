@@ -60,6 +60,22 @@ internal static partial class VehicleChecks
         Set(ship,"iBlockTypeStorage",ship);
         Init(ship,"PropulsionStore");
         var inspector=editor.Assembly.GetType("FtdMcp.Mod.VesselInspector",true)!;
+        foreach(int count in new[]{255,256,257})
+        {
+            var craft=fixture.GetType("RemovalFixture",true)!.GetMethod("WithHydrofoils")!.Invoke(null,[count]);
+            var request=System.Text.Json.JsonSerializer.Deserialize(
+                """{"Action":"configure_vehicle","ShipId":"ship","Plan":"hydrofoil","Tuning":{"SurfaceScale":0.5}}""",
+                editor.Assembly.GetType("FtdMcp.Core.Request",true)!)!;
+            var reply=inspector.GetMethod("Read")!.Invoke(Activator.CreateInstance(inspector),[craft,request])!;
+            var steps=(Array)reply.GetType().GetProperty("Suggested")!.GetValue(reply)!;
+            using var json=System.Text.Json.JsonDocument.Parse((string)reply.GetType().GetProperty("DataJson")!.GetValue(reply)!);
+            var data=json.RootElement;
+            Check(steps.Length==count,"tuning suggestions lost at "+count);
+            Check((data.GetProperty("Forecast").ValueKind==System.Text.Json.JsonValueKind.Null)==(count>256),
+                "forecast boundary "+count);
+            Check(data.GetProperty("Warnings").EnumerateArray().Any(w=>w.GetString()!.Contains("Forecast omitted"))==(count>256),
+                "forecast warning "+count);
+        }
         var budgetType=inspector.GetNestedType("DriveBudget",BindingFlags.NonPublic)!;
         var budget=Activator.CreateInstance(budgetType,ship)!;
         var automatic=inspector.GetMethod("DefaultPropellerScale",flags)!;
