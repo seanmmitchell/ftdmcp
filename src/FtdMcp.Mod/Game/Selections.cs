@@ -75,16 +75,22 @@ internal sealed partial class VesselInspector
         (brief.LockedDrives.Any(d=>d.Grid==m.Grid && d.Cell[0]==m.Anchor.x && d.Cell[1]==m.Anchor.y && d.Cell[2]==m.Anchor.z) ||
         m.Grid=="main" && brief.ClearCells.Any(p=>m.Cells.Contains(new Vector3i(p[0],p[1],p[2]))));
 
+    private string SelectionMaterial(Block block)
+    {
+        int material=(materials??=ArmorRefitVariants.FromLoadedItems()).MaterialOf(block.item);
+        return material>=0 && material<(int)BlockMaterial.NumberOfEntries
+            ? ((BlockMaterial)material).ToString().ToLowerInvariant() : "unknown";
+    }
+
     private Member CaptureMember(AllConstruct grid,Block b,DesignBrief? brief,string? state=null)
     {
         if (b.LocalPositionsCount<1 || b.LocalPositionsCount>MaxCells)
             throw new ArgumentException("Unsupported block footprint. No selection created.");
         var item=b.item;
-        int material=(materials??=ArmorRefitVariants.FromLoadedItems()).MaterialOf(item);
         var m=new Member { Grid=GridId(grid), Parent=new(grid), Anchor=b.LocalPosition, Original=new(b),
             Kind=b.IsAlive?"blockRoot":"destroyed", Item=item.ComponentId.Guid, Name=item.ComponentId.Name,
             Cells=b.LocalPositions.Take(b.LocalPositionsCount).ToArray(), Structural=item.ExtraSettings.StructuralComponent,
-            Material=material>=0 && material<(int)BlockMaterial.NumberOfEntries ? ((BlockMaterial)material).ToString().ToLowerInvariant() : "unknown",
+            Material=SelectionMaterial(b),
             Mass=item.Weight, Health=b.MaximumHealth>0?100.0*b.CurrentHealth/b.MaximumHealth:null,
             Rotation=Quats.QuaternionToIndex(b.LocalRotation),Revision=b.IsAlive?NativeEditor.AssemblyRevision(b,state):null };
         m.Protected=Protected(m,brief);
@@ -94,7 +100,7 @@ internal sealed partial class VesselInspector
     private static Member Missing(AllConstruct grid,Vector3i anchor,string reason,BaselineBlock? baseline=null) =>
         new() { Grid=GridId(grid),Parent=new(grid),Anchor=anchor,Kind="missing",Loss=reason,
             Name=baseline?.Name??"",Item=baseline?.Id??Guid.Empty,Rotation=baseline?.Rotation??0,
-            Structural=baseline?.Structure??false };
+            Material=baseline?.Material??"unknown",Structural=baseline?.Structural??false };
 
     private static string? Problem(Member m,MainConstruct ship,DesignBrief? brief) =>
         Problem(m,ship,Protected(m,brief),false);

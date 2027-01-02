@@ -13,7 +13,8 @@ internal sealed partial class VesselInspector
         public string Name="";
         public int[] Cell=Array.Empty<int>();
         public int Rotation,Color;
-        public bool Structure,Edited;
+        public string Material="unknown";
+        public bool Structural,CanRestore,Edited;
     }
     private sealed class Baseline
     {
@@ -55,7 +56,8 @@ internal sealed partial class VesselInspector
             if (d.Entries.Count>=32000) return Reply.Fail("Use a smaller grid. Design baselines support 32,000 anchors.");
             d.Entries[b.LocalPosition]=new BaselineBlock { Id=b.item.ComponentId.Guid,Cell=Point(b.LocalPosition),
                 Rotation=Quats.QuaternionToIndex(b.LocalRotation),Color=b.color,Name=b.item.ComponentId.Name,
-                Structure=NativeEditor.CanRestoreStructure(b) };
+                Material=SelectionMaterial(b),Structural=b.item.ExtraSettings.StructuralComponent,
+                CanRestore=NativeEditor.CanRestoreStructure(b) };
         }
         if (d.Entries.Count==0) return Reply.Fail("No intact blocks to capture.");
         designs.Enqueue(d);
@@ -137,7 +139,7 @@ internal sealed partial class VesselInspector
                     saved.Id.ToString().IndexOf(t,StringComparison.OrdinalIgnoreCase)<0)) continue;
                 if (selecting) matches.Add((null,saved,pair.Key,reason));
                 if (!InPage()) continue;
-                bool safe=reason=="missing_unknown" && saved.Structure;
+                bool safe=reason=="missing_unknown" && saved.CanRestore;
                 if (safe)
                 {
                     var data=baseline.Grid.AllBasicsRestricted;

@@ -59,6 +59,6 @@ MCP replies omit absent optional fields. Check for a value before reading an opt
 
 Capture a healthy reference **before** combat with `restore_design`, `mode="capture"` and `confirmSnapshot=true`. Keep the returned `snapshotId`. Each reference covers one grid with up to 32,000 live anchors. Only the latest six captures remain in the session.
 
-Use `inspect_damage` with the snapshot ID and repeat `assess_repair` after several simulation seconds to see net recovery. Ongoing hits can conceal repair work. Leave blocks queued for native repair to the game.
+Use `inspect_damage` with the snapshot ID and repeat `assess_repair` after several simulation seconds to see net recovery. Missing blocks retain their captured material and structural classification for selection filters, including customized blocks that cannot be restored automatically. Ongoing hits can conceal repair work. Leave blocks queued for native repair to the game.
 
 Use `restore_design` with `mode="plan"` and the same snapshot ID. The planner excludes verified MCP removals and replacements, occupied cells, native wreckage and unsupported components. An empty cell marked `missing_unknown` could reflect a manual edit. Review those cells individually. Only approved placements of simple structure go through the usual edit workflow. Recapture a healthy reference after intentional design changes.
