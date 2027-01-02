@@ -243,6 +243,8 @@ internal static partial class SelectionChecks
         old=Fresh();
         type.GetMethod("Reset")!.Invoke(inspector,null);
         Require(Rejected(Inspect(old)),"reset");
+        dynamic named=fixture.GetMethod("At")!.Invoke(null,[ship,8,0])!;
+        named.IdSet.Name.Us="Named beam";
         var snapshot=Read(new Request {Action="restore_design",Plan="capture",ConfirmSnapshot=true});
         using var design=JsonDocument.Parse(snapshot.DataJson!);
         var live=Region("summary");
@@ -255,6 +257,14 @@ internal static partial class SelectionChecks
         Require(damage.Selection is { Count:3,Kind:"mixed" } && damage.Selection.ByKind["destroyed"]==1 &&
             damage.Selection.ByKind["missing"]==1 && damage.Selection.ByKind["blockRoot"]==1,"typed damage "+JsonSerializer.Serialize(damage.Selection));
         Require(Read(Refine(damage.Selection!.SelectionId,new(){Kind="blockRoot"})).Selection?.Count==1,"damage kind");
+        var missing=Read(Refine(damage.Selection.SelectionId,new(){Kind="missing"})).Selection!;
+        Require(missing.ByMaterial.GetValueOrDefault("metal")==1 &&
+            Read(Refine(missing.SelectionId,new(){Material="metal",Structural=true})).Selection?.Count==1 &&
+            Read(Refine(missing.SelectionId,new(){Material="alloy"})).Selection?.Count==0,
+            "missing named beam lost its structural type or material");
+        var repair=Read(new Request {Action="restore_design",Plan="plan",
+            SnapshotId=design.RootElement.GetProperty("SnapshotId").GetString()});
+        Require(repair.Ok && repair.Suggested?.Length is null or 0,"named beam allowed for automatic restoration");
         var destroyed=Read(Refine(damage.Selection.SelectionId,new(){Kind="destroyed"})).Selection!.SelectionId;
         foreach (var mode in new[] { "union","intersection","subtract" })
             Require(Rejected(Combine(beforeDamage,destroyed,mode)),"same root counted as both destroyed and live for "+mode);
