@@ -91,6 +91,7 @@ Check("Recovery evidence after reconnect, cursors and effective settings",PlanCh
 Check("Bulk replacement selector freezes source identity, rotation and matching roots",PlanChecks.Selections);
 Check("Multi-plan undo retains dependencies and reverses only selected tuning",PlanChecks.CombinedUndo);
 Check("Dependent edits pin existing targets and allow configuration after placement",PlanChecks.DependencyIdentity);
+Check("Reviewed edits retain their reversal guarantees through dispatch",PlanChecks.ReviewedReversal);
 Check("A live undo conflict preserves its support chain and allows independent reversals",PlanChecks.UndoConflict);
 Check("Adaptive rules require approved, verified work and respect revocation",PlanChecks.AdaptiveApproval);
 Check("Mixed edits and their undo require complete approval before claiming work",PlanChecks.MixedApproval);

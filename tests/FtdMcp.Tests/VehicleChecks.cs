@@ -1,7 +1,7 @@
 using System.Reflection;
 using FtdMcp.Core;
 
-internal static class VehicleChecks
+internal static partial class VehicleChecks
 {
     private static void Check(bool ok,string message)
     {
@@ -85,6 +85,7 @@ internal static class VehicleChecks
         Check(Peak()==33.75,"explicit scale ignored");
         Forecast(0,"remove");
         Check(Peak()==0,"removed drive counted");
+        DriveRetirement(fixture,editor.Assembly);
         var recordType=editor.Assembly.GetType("FtdMcp.Mod.DrivePolicy+Entry",true)!;
         var entry=Activator.CreateInstance(recordType)!;
         Set(entry,"Baseline",new byte[]{1,2});

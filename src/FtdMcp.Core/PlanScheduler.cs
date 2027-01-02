@@ -223,7 +223,8 @@ public sealed partial class LiveEdits
                 var check=steps[i]=Check(b,i);
                 if (spent+check.Cost>b.Budget)
                     Set(check,"skipped","The spending cap would be exceeded.");
-                else if (b.Immediate && !check.Reversible && check.Status=="ready")
+                else if ((b.Immediate || previous.Reversible) && !check.Reversible &&
+                    check.Status is "ready" or "waiting_materials")
                     Set(check,"skipped","Safe reversal no longer established. Preview again.");
                 if (check.Status=="waiting_materials")
                 {
@@ -283,7 +284,7 @@ public sealed partial class LiveEdits
                     if (!Unsent(steps[n]) || other.Action!=op.Action || other.Grid!=op.Grid ||
                         other.ExpectedBlock==null || other.DependsOn.Length>0 || other.Settings?.Count>0) break;
                     var next=Check(b,n);
-                    if (next.Status!="ready" || b.Immediate && !next.Reversible ||
+                    if (next.Status!="ready" || (b.Immediate || steps[n].Reversible) && !next.Reversible ||
                         proposed+next.Cost>b.Budget || next.AvailableMaterials<proposed-spent+next.Cost) break;
                     proposed+=next.Cost;
                     steps[n]=next;

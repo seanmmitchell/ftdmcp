@@ -50,6 +50,7 @@ internal static partial class PlanChecks
             }).ToArray();
         }
         public int Changed=-1;
+        public int Irreversible=-1;
         public bool Recoverable;
         public readonly List<int> Applied=new();
         public readonly HashSet<string> Reversed=new();
@@ -59,7 +60,7 @@ internal static partial class PlanChecks
             if (op.Cell[2]<UnfundedUntil)
             {
                 SupplyChecks++;
-                return new(){Status="waiting_materials",Reversible=true,Cost=25};
+                return new(){Status="waiting_materials",Reversible=op.Cell[2]!=Irreversible,Cost=25};
             }
             if (op.Cell[2]<SlowUntil)
             {
@@ -67,7 +68,7 @@ internal static partial class PlanChecks
                 return new(){Status="waiting_materials",Reversible=true,Cost=1};
             }
             return new() { AvailableMaterials=Supply,Cells=!Independent?[]:Wide?[op.Cell,[0,0,op.Cell[2]+1]]:[op.Cell],
-                Reversible=true,Status=op.Cell[2]==Changed || op.ExpectedBlock!=null &&
+                Reversible=op.Cell[2]!=Irreversible,Status=op.Cell[2]==Changed || op.ExpectedBlock!=null &&
                 op.ExpectedBlock!=FreezeBlock(ship,op)?"invalid":"ready",Cost=1 };
         }
         public EditStep Submit(string ship,EditOp op,string key)
@@ -611,6 +612,41 @@ internal static partial class PlanChecks
         Must(engine.Execute(undo).Ok,"the preview reserved the operation ID");
     }
 
+    public static void ReviewedReversal()
+    {
+        foreach (bool alreadyReviewed in new[]{false,true})
+        {
+            var port=new TestPort { Irreversible=alreadyReviewed?1:-1 };
+            var edits=new LiveEdits(port,new ReceiptStore(null));
+            var request=R("preview_edit","routine");
+            request.Operations=[new() { Action="configure",Cell=[0,0,1],Settings=new(){["manoeuvre"]="ship"} }];
+            var preview=edits.Execute(request);
+            Must(preview.Receipt!.Steps.Single().Reversible!=alreadyReviewed,"unexpected preview reversibility");
+            Apply(edits,preview);
+            port.Irreversible=1;
+            edits.Tick(100);
+            Must(port.Sent==(alreadyReviewed?1:0),"only an explicitly reviewed installation may run");
+        }
+        var delayed=new TestPort();
+        var queue=new LiveEdits(delayed,new ReceiptStore(null));
+        var unfunded=R("preview_edit","unfunded");
+        unfunded.Operations=[Op(1)];
+        Apply(queue,queue.Execute(unfunded));
+        delayed.Irreversible=1;
+        delayed.UnfundedUntil=2;
+        queue.Tick(100);
+        Must(queue.Execute(R("verify_edit","unfunded")).Receipt!.Steps.Single().Status=="skipped" &&
+            delayed.Sent==0,"waiting for materials must not discard reviewed reversibility");
+
+        var group=new TestPort();
+        var engine=new LiveEdits(group,new ReceiptStore(null));
+        var replace=R("preview_edit","replacement");
+        replace.Operations=[Op(1),Op(2)];
+        Apply(engine,engine.Execute(replace));
+        group.Irreversible=2;
+        for(int i=0;i<4;i++) engine.Tick(100);
+        Must(group.Applied.SequenceEqual([1]),"a grouped sibling lost safe reversal after preview");
+    }
     public static void DependencyIdentity()
     {
         var port=new TestPort();

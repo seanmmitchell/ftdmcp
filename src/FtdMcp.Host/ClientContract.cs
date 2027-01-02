@@ -171,7 +171,7 @@ public static class ClientContract
         "adaptivePlan"=>"Explicit local adjustment policy to include in the review. Omit to grant no adaptive actions.",
         "tuning"=>"Proposed vehicle-wide drive and steering limits. Omit to skip drive planning.",
         "promoteTuning"=>"Requires explicit approval to adopt these temporary settings as the saved baseline.",
-        "tuningRevision"=>"Reviewed tuning revision required for promoting temporary adjustments.",
+        "tuningRevision"=>"Reviewed revision for promotion or, with promoteTuning=false, explicit retirement of missing drives listed by a refused save.",
         "drives"=>"Specific drive roots permitted to adapt. Review every target.",
         "exclude"=>"Drive roots excluded from tuning.",
         "yawAssist"=>"Requested differential steering strength from 0 to 1.",

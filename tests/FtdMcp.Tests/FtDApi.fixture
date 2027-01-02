@@ -11,6 +11,8 @@ using BrilliantSkies.DataManagement.Vars;
 using NetInfrastructure;
 using BrilliantSkies.Ftd.Avatar.Build;
 using BrilliantSkies.Ftd.Planets.Instances;
+using BrilliantSkies.Ai;
+using BrilliantSkies.Ai.Modules.Manoeuvre.Examples.Ftd;
 
 namespace BrilliantSkies.Modding
 {
@@ -122,7 +124,8 @@ public class Basics
     public Dictionary<Vector3i,Block> Cells=new Dictionary<Vector3i,Block>();
     public Block GetBlockViaLocalPosition(Vector3i p) => Cells.TryGetValue(p,out var b) ? b : null;
     public Block GetBlockViaLocalPosition(int x,int y,int z) => default;
-    public Block GetAliveBlockViaLocalPosition(int x,int y,int z) => default;
+    public Block GetAliveBlockViaLocalPosition(int x,int y,int z) =>
+        GetBlockViaLocalPosition(new Vector3i(x,y,z)) is { IsAlive:true, IsDeleted:false } b ? b : null;
     public SubConstruct GetSubConstructableViaLocalPosition(Vector3i p) => default;
     public Vector3i GetMin() => default;
     public Vector3i GetMax() => default;
@@ -245,7 +248,11 @@ public class PropulsionModule
     public float PlacementForceFraction, NominalMaxForce;
     public Vector3 ThrusterThrustVector;
 }
-public class Propeller : BlockWithPropulsion { public float FractionOfNominalThrustCurrentlyAvailable; }
+public class Propeller : BlockWithPropulsion, BrilliantSkies.DataManagement.DataOwnerInterfaces.ISaveableDataOwner
+{
+    public float FractionOfNominalThrustCurrentlyAvailable;
+    public BrilliantSkies.DataManagement.Serialisation.SuperSaver SaveRented() => new();
+}
 public class CommonPropulsionBlock : Block { public PropulsionSettings Propulsion; public Vector3 LocalInHullPropulsionActualForwards; }
 public class BlockWithPropulsion : CommonPropulsionBlock { public float MaxThrust; }
 public class DriveWheel : BlockWithPropulsion { public bool IsGrounded; }
@@ -313,7 +320,7 @@ public class Blueprint
 {
     public List<Blueprint> SCs;
     public int PersistentSubObjectIndex;
-    public Quaternion[] GetBLRAsQuaternions()=>default;
+    public Quaternion[] GetBLRAsQuaternions()=>new Quaternion[BLP.Length];
     public Blueprint CSI;
     public int CalculateTotalBlockCount() => TotalBlockCount;
     public int blueprintVersion;
@@ -454,8 +461,13 @@ namespace BrilliantSkies.Core.FilesAndFolders
 }
 namespace Assets.Scripts
 {
-    public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones) => new Blueprint { blueprintName=c.blueprintName,
-        blueprintVersion=c.Version, TotalBlockCount=c.TestBlocks, TestDrones=drones, designChanged=c.designChanged, BLP=new Vector3[1] }; }
+    public static class BlueprintConverter { public static Blueprint Convert(MainConstruct c,bool drones)
+    {
+        var bp=DriveFixture.DriveCopy();
+        bp.blueprintName=c.blueprintName; bp.blueprintVersion=c.Version; bp.TotalBlockCount=c.TestBlocks;
+        bp.TestDrones=drones; bp.designChanged=c.designChanged;
+        return bp;
+    } }
 }
 namespace Assets.Scripts.Persistence
 {
@@ -467,7 +479,7 @@ namespace Assets.Scripts.Persistence
     public class BlueprintFileModelHelp { public static BlueprintFileModel GenerateBlueprintFileModel(Blueprint bp,string n)
         { bp.blueprintName=n; return new BlueprintFileModel { SavedTotalBlockCount=bp.TotalBlockCount,Blueprint=bp }; } }
     public class BlueprintFileModel { public int SavedTotalBlockCount; public Blueprint Blueprint; }
-    // Files hold "version|blocks|drones". Saving copies an existing file to _backup first, as FtD does.
+    // Files hold "version|blocks|drones", then any block data. Saving copies an existing file to _backup first, as FtD does.
     public class Source
     {
         public string Path;
@@ -476,7 +488,8 @@ namespace Assets.Scripts.Persistence
         {
             if (Fail && System.IO.File.Exists(Path)) return false;
             if (System.IO.File.Exists(Path)) System.IO.File.Copy(Path,Path+"_backup",true);
-            System.IO.File.WriteAllText(Path,m.Blueprint.blueprintVersion+"|"+m.SavedTotalBlockCount+"|"+m.Blueprint.TestDrones+(m.Blueprint.designChanged?"|changed":""));
+            System.IO.File.WriteAllText(Path,m.Blueprint.blueprintVersion+"|"+m.SavedTotalBlockCount+"|"+m.Blueprint.TestDrones+(m.Blueprint.designChanged?"|changed":"")+
+                (m.Blueprint.BlockData.Length>0?"|data:"+Convert.ToBase64String(m.Blueprint.BlockData):""));
             return true;
         }
         public void Refresh() {}
@@ -500,7 +513,10 @@ namespace Assets.Scripts.Persistence
         public Blueprint Load(bool imposeName)
         {
             var parts=System.IO.File.ReadAllText(FileSource.Path).Split('|');
-            return new Blueprint { blueprintName=Name,blueprintVersion=int.Parse(parts[0]),TotalBlockCount=int.Parse(parts[1]) };
+            var bp=DriveFixture.DriveCopy();
+            bp.blueprintName=Name; bp.blueprintVersion=int.Parse(parts[0]); bp.TotalBlockCount=int.Parse(parts[1]);
+            bp.BlockData=++DriveFixture.Reads==DriveFixture.CorruptAt ? new byte[]{99} : DriveFixture.SavedData(FileSource.Path);
+            return bp;
         }
     }
 }
@@ -992,8 +1008,75 @@ public class Block
     public bool AccessibleSupportedFromArrayDirection(Vector3i dir,out bool support,bool check)
     { support=false;return true; }
 }
+public static class DriveFixture
+{
+    // The drive save test can corrupt any one readback while leaving the
+    // reported block count unchanged.
+    public static int Reads,CorruptAt;
+    public static byte[] SavedData(string path)
+    {
+        var last=System.IO.File.ReadAllText(path).Split('|')[^1];
+        return last.StartsWith("data:") ? Convert.FromBase64String(last.Substring(5)) : Array.Empty<byte>();
+    }
+    public static void Large(MainConstruct ship)
+    {
+        var list=ship.AllBasicsRestricted.AliveAndDead.Blocks;
+        var filler=new Block();
+        while (list.Count<=200000) list.Add(filler);
+    }
+    public static MainConstruct Drives()
+    {
+        var ship=new MainConstruct { IsMain=true,AllSubConstructsPerIndex=new(),CreatorDetails=new(){IsMine=true} };
+        ship.AllBasicsRestricted=new Basics { AllSubconstructsBelowUs=new(), AliveAndDead=new(){Blocks=new()} };
+        return ship;
+    }
+    public static Propeller Drive(MainConstruct ship,int x)
+    {
+        var p=new Vector3i(x,0,0);
+        var drive=new Propeller { IsAlive=true,LocalPosition=p,ParentConstruct=ship,itemNumber=10+x };
+        ship.AllBasicsRestricted.Cells[p]=drive;
+        ship.AllBasicsRestricted.AliveAndDead.Blocks.Add(drive);
+        return drive;
+    }
+    public static void LoseDrive(MainConstruct ship,Propeller drive,bool deleted)
+    {
+        ship.AllBasicsRestricted.Cells.Remove(drive.LocalPosition);
+        drive.IsAlive=false;
+        drive.IsDeleted=deleted;
+    }
+    public static Blueprint DriveCopy() => new Blueprint { BlockIds=new[]{10,11},
+        BLP=new[]{new Vector3(0,0,0),new Vector3(1,0,0)},BLR=new[]{0,0},BlockData=Array.Empty<byte>() };
+}
 public static class RemovalFixture
 {
+    public static MainConstruct WithRoutines()
+    {
+        var ship=LiveBridge();
+        var old=At(ship,0,0);
+        var pack=new AiMasterPack { Movement=new(), Firing=new(), SelectedBehaviourId=new(),
+            SelectedManoeuvreId=new(){Us=11}, Adjustments=new(), PackagesNotBeingRemoved=new()
+            {
+                new LandManoeuvre { UniqueId=11,RoutineType=AiRoutineType.Manoeuvre },
+                new ShipManoeuvre { UniqueId=12,RoutineType=AiRoutineType.Manoeuvre }
+            } };
+        foreach(var field in pack.Adjustments.GetType().GetFields())
+            field.SetValue(pack.Adjustments,Activator.CreateInstance(field.FieldType));
+        ship.AllBasics.Cells[old.LocalPosition]=new AIMainframe { Pack=pack,ParentConstruct=ship,
+            LocalPosition=old.LocalPosition,LocalPositions=old.LocalPositions,LocalPositionsCount=1,
+            IsAlive=true,CurrentHealth=10,MaximumHealth=10,IdSet=old.IdSet,item=old.item };
+        return ship;
+    }
+
+    public static void ChangeInactive(MainConstruct ship,uint replacement)
+    {
+        var routines=((AIMainframe)At(ship,0,0)).Pack.PackagesNotBeingRemoved;
+        routines.RemoveAt(1);
+        if (replacement==12)
+            routines.Add(new LandManoeuvre {UniqueId=12,RoutineType=AiRoutineType.Manoeuvre});
+        else if (replacement!=0)
+            routines.Add(new ShipManoeuvre {UniqueId=replacement,RoutineType=AiRoutineType.Manoeuvre});
+    }
+
     public static void Damage(MainConstruct ship)
     {
         At(ship,0,0).CurrentHealth=4;
