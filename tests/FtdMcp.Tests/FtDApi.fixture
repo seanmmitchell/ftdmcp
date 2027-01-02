@@ -11,6 +11,8 @@ using BrilliantSkies.DataManagement.Vars;
 using NetInfrastructure;
 using BrilliantSkies.Ftd.Avatar.Build;
 using BrilliantSkies.Ftd.Planets.Instances;
+using BrilliantSkies.Ai;
+using BrilliantSkies.Ai.Modules.Manoeuvre.Examples.Ftd;
 
 namespace BrilliantSkies.Modding
 {
@@ -935,6 +937,32 @@ public class Block
 }
 public static class RemovalFixture
 {
+    public static MainConstruct WithRoutines()
+    {
+        var ship=LiveBridge();
+        var old=At(ship,0,0);
+        var pack=new AiMasterPack { Movement=new(), Firing=new(), SelectedBehaviourId=new(),
+            SelectedManoeuvreId=new(){Us=11}, Adjustments=new(), PackagesNotBeingRemoved=new()
+            {
+                new LandManoeuvre { UniqueId=11,RoutineType=AiRoutineType.Manoeuvre },
+                new ShipManoeuvre { UniqueId=12,RoutineType=AiRoutineType.Manoeuvre }
+            } };
+        foreach(var field in pack.Adjustments.GetType().GetFields())
+            field.SetValue(pack.Adjustments,Activator.CreateInstance(field.FieldType));
+        ship.AllBasics.Cells[old.LocalPosition]=new AIMainframe { Pack=pack,ParentConstruct=ship,
+            LocalPosition=old.LocalPosition,LocalPositions=old.LocalPositions,LocalPositionsCount=1,
+            IsAlive=true,CurrentHealth=10,MaximumHealth=10,IdSet=old.IdSet,item=old.item };
+        return ship;
+    }
+
+    public static void ChangeInactive(MainConstruct ship,uint replacement)
+    {
+        var routines=((AIMainframe)At(ship,0,0)).Pack.PackagesNotBeingRemoved;
+        routines.RemoveAt(1);
+        if (replacement!=0)
+            routines.Add(new ShipManoeuvre {UniqueId=replacement,RoutineType=AiRoutineType.Manoeuvre});
+    }
+
     public static void Damage(MainConstruct ship)
     {
         At(ship,0,0).CurrentHealth=4;
