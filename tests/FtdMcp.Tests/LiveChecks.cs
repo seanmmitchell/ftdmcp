@@ -4,8 +4,10 @@ using FtdMcp.Host;
 internal static class LiveChecks
 {
     private static void Assert(bool check,string reason) { if (!check) throw new Exception(reason); }
-    private sealed class Port : ILivePort, IEngineeringReview, IRemovalPlanner
+    private sealed class Port : ILivePort, IEngineeringReview, IRemovalPlanner, IHistoryPort
     {
+        public readonly List<string> Released=new();
+        public void Release(string[] keys)=>Released.AddRange(keys);
         public string Actor { get; set; }="builder";
         public string Name(string id)=>"Sirocco";
         public string? Denied(string ship)=>Blocked?"Denied":null;
@@ -372,6 +374,27 @@ internal static class LiveChecks
 
     public static void Collaboration()
     {
+        var history=new Port();
+        var store=new ReceiptStore(null);
+        var live=new LiveEdits(history,store);
+        var original=Commit(live.Execute(Preview("built",Place(0))));
+        Assert(live.Execute(original).Ok,"original placement");
+        Pump(live);
+        Assert(live.Execute(new Request { Action="undo_edit",Protocol=LiveEdits.Protocol,
+            ShipId="a",OriginalId="built",OperationId="reverse" }).Ok,"undo placement");
+        Pump(live);
+        Assert(live.Execute(Commit(live.Execute(Preview("inflight",Place(1))))).Ok,"queued placement");
+        live.Tick(100);
+        Assert(history.Released.Count==0 && history.Sent.Count==2,"unexpected early release");
+        history.Actor="next";
+        live.Tick(100);
+        live.Reset();
+        Assert(history.Released.Order().SequenceEqual(history.Sent.Order()),"release each original key once, including pending work");
+        Assert(store.Find("inflight")?.Status=="unknown" && store.Find("built")!=null,"actor reset lost receipts");
+        live.Execute(original);
+        Pump(live);
+        Assert(history.Sent.Count==2,"actor reset allowed replay");
+
         var port=new Port();
         var engine=new LiveEdits(port,new ReceiptStore(null));
         var preview=engine.Execute(Preview("aa",Place(13,"fore"),Place(-14,"aft"),Place(-13,"child","aft")));
