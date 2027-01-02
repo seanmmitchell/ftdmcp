@@ -70,7 +70,9 @@ public sealed class VesselTrial
             ClearWindow();
             revision = signature;
         }
-        else if (time - last > 2) ClearWindow();
+        // An idle watch interrupts sampling, but its completed comparison is
+        // still valid until the next trial, edit or time reset.
+        else if (time - last > 2) samples.Clear();
         if (time - last < .48 || double.IsNaN(s.Roll) || double.IsNaN(s.Pitch) ||
             double.IsInfinity(s.Roll) || double.IsInfinity(s.Pitch)) return;
         last = time;
