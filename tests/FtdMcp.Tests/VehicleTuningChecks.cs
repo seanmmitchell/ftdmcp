@@ -49,5 +49,18 @@ internal static class VehicleTuningChecks
         Invalid(new DesignBrief { LockedDrives=[new(){Cell=[10,20]}] }.Validate);
         var cell=new DriveTarget { Grid="main",Cell=[1,2,3] };
         Check(cell.At(null,[1,2,3]) && !cell.At("2",[1,2,3]),"grid-specific lock");
+        var child=new DriveTarget { Grid="042",Cell=[1,2,3] };
+        new DesignBrief { LockedDrives=[child] }.Validate();
+        Check(child.Grid=="42" && child.At("42",cell.Cell),"canonical child for locks, selection and export");
+        foreach (var alias in new[]{"042"," 42 ","+42"})
+        {
+            Check(child.At(alias,cell.Cell),"aliased edit must respect a child lock");
+            Invalid(new AdaptivePlan { Profile="surface_ship",Drives=[new(){Grid="42",Cell=cell.Cell},
+                new(){Grid=alias,Cell=cell.Cell}] }.Validate);
+        }
+        Check(!child.At("43",cell.Cell) && !child.At("@42",cell.Cell) && !child.At("42",[1,2,4]) &&
+            !cell.At("0",cell.Cell) && cell.At("",cell.Cell),"different child, reference, cell and main grid");
+        Invalid(new DriveTarget { Grid="@42",Cell=cell.Cell }.Validate);
+        Invalid(new DriveTarget { Grid=new string('0',81),Cell=cell.Cell }.Validate);
     }
 }

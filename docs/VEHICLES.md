@@ -85,7 +85,7 @@ The plan checks the main grid's eligible axial drives. It retains wheel mapping,
 
 ## Authorize bounded adjustments
 
-Include this field alongside nonempty `operations` in a local `preview_edit`. Use actual grid IDs and block roots. Review the profile, drive identities and limits before applying the preview under ship approval.
+Include this field alongside nonempty `operations` in a local `preview_edit`. Use actual grid IDs and block roots. Child grid IDs are numeric. For example, `042` and `42` identify the same grid for drive locks, exclusions and adaptive targets. Review the profile, drive identities and limits before applying the preview under ship approval.
 
 ```json
 {
