@@ -84,7 +84,7 @@ internal static class Startup
         if (!reached)
             return ("bridge_unreachable", "Start the game with the mod enabled and retry startup_check. Local preset listing and review remain available.");
         if (matched == false)
-            return ("incompatible", "Close the game, extract the intended companion into a fresh folder and run Install-Mod.cmd there. Restart both processes and reconnect MCP.");
+            return ("incompatible", "Close the game and reinstall the matching mod with Install.ps1 -Tag <version-tag> or Install-Mod.cmd from the matching ZIP. Restart both processes and reconnect MCP.");
         if (matched == null || designer == null)
             return ("unverified", "Install a matching companion and mod with startup diagnostics, restart both and reconnect MCP.");
         if (!designer.Value)
