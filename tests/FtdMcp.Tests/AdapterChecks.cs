@@ -430,12 +430,13 @@ internal static class AdapterChecks
         policies.Add(id,policy);
         float now=0, degrees=350;
         type.GetMethod("ObserveHeading")!.Invoke(policy,[now,(double)degrees]);
-        void Window(float rate,int seconds,double expected,bool turning=true)
+        void Window(float rate,int seconds,double expected,bool turning=true,bool reverseHalfway=false)
         {
             for (int step=0;step<seconds*4;step++)
             {
                 now+=.25f;
-                degrees=(degrees+rate*.25f+360)%360;
+                float velocity=reverseHalfway && step>=seconds*2 ? -rate : rate;
+                degrees=(degrees+velocity*.25f+360)%360;
                 clock.SetValue(null,now);
                 heading.SetValue(ship,degrees);
                 sample.Invoke(directory,null);
@@ -448,9 +449,10 @@ internal static class AdapterChecks
         Window(-6,60,.25);
         Window(4,60,.375);
         Window(-12,120,.125);
+        Window(6,60,.5,reverseHalfway:true);
         Window(0,60,.5);
         Window(6,60,-1,false);
-        now+=1;
+        now+=.75f; // With the next quarter-second step, the gap is exactly one second.
         Window(6,60,-1);
         Window(6,60,.25);
         plan.GetType().GetProperty("TargetTurnRate")!.SetValue(plan,null);
