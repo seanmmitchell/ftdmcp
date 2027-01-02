@@ -37,6 +37,8 @@ public static class ClientContract
                     {
                         try
                         {
+                            var allowed=call.Name=="refine_selection"?RefineArguments:PreviewArguments;
+                            if (args.Keys.Any(key=>!allowed.Contains(key))) throw new JsonException();
                             if (call.Name=="refine_selection")
                             {
                                 if (args.TryGetValue("filter",out var filter)) filter.Deserialize<SelectionFilter>(StrictSelectors);
@@ -51,7 +53,8 @@ public static class ClientContract
                         {
                             string field=call.Name=="refine_selection"?"selection filter":"edit selector";
                             return Report(call.Name,new CallToolResult { Content=[new TextContentBlock {
-                                Text=JsonSerializer.Serialize(Reply.Fail("Unsupported "+field+". Check field names and types in tools/list.")) }] });
+                                Text=JsonSerializer.Serialize(Reply.Fail("Unsupported "+field+". Check field names and types in tools/list. "+
+                                    "Use filter.exclude in refine_selection before previewing the resulting selection.")) }] });
                         }
                     }
                     return Report(call?.Name??"",await next(context,ct),call?.Arguments);
@@ -60,6 +63,12 @@ public static class ClientContract
             });
         });
 
+    // The SDK binds these two tools by parameter name. Keep the outer argument
+    // checks in sync with the tool methods even before the first tools/list.
+    private static HashSet<string> ArgumentsOf(string method) => typeof(BuilderTools).GetMethod(method)!
+        .GetParameters().Select(p=>p.Name!).ToHashSet(StringComparer.Ordinal);
+    private static readonly HashSet<string> RefineArguments=ArgumentsOf(nameof(BuilderTools.RefineSelection));
+    private static readonly HashSet<string> PreviewArguments=ArgumentsOf(nameof(BuilderTools.PreviewEdit));
     private static readonly JsonSerializerOptions StrictSelectors=new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling=System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
@@ -69,6 +78,7 @@ public static class ClientContract
     public static Tool Describe(Tool source)
     {
         var schema=JsonNode.Parse(source.InputSchema.GetRawText())!.AsObject();
+        if (source.Name is "refine_selection" or "preview_edit") schema["additionalProperties"]=false;
         DescribeFields(source.Name,schema);
         var hints=source.Annotations;
         if (source.Name is "inspect_systems" or "commission_ship")
@@ -173,6 +183,7 @@ public static class ClientContract
         "promoteTuning"=>"Requires explicit approval to adopt these temporary settings as the saved baseline.",
         "tuningRevision"=>"Reviewed revision for promotion or, with promoteTuning=false, explicit retirement of missing drives listed by a refused save.",
         "drives"=>"Specific drive roots permitted to adapt. Review every target.",
+        "exclude" when tool=="refine_selection"=>"Exclude members touching any of these inclusive grid boxes.",
         "exclude"=>"Drive roots excluded from tuning.",
         "yawAssist"=>"Requested differential steering strength from 0 to 1.",
         "maxYawAssist"=>"Upper bound on yaw assistance from 0 to 1.",
@@ -192,6 +203,7 @@ public static class ClientContract
         "revoke"=>"End this ship's editing grant and cancel unsent steps.",
         "override"=>"Bypass the fleet preview quantity and block budgets for this request.",
         "allowClearFirst"=>"Permit planning removals before replacements. Check risk of gaps.",
+        "grid" when tool=="refine_selection"=>"Restrict to a grid from the source selection. Omit to retain its grid scope.",
         "grid"=>"Grid ID from inspect_systems. Defaults to the main hull.",
         "min"=>"Inclusive minimum grid cell [x,y,z] in metres.",
         "max"=>"Inclusive maximum grid cell [x,y,z] in metres.",
