@@ -18,9 +18,19 @@ internal sealed partial class FleetDirectory
         foreach (var m in draft.Members.Where(m => names.Contains(m.Design.Name))) expected.Add((m.Design.Name,DateTime.UtcNow));
     }
 
+    // Look for requested ships about once a second, so none goes unnoticed until a later tool call.
+    // Give up on spawns that the host never delivered.
+    private DateTime nextArrival;
+    private void WatchArrivals()
+    {
+        if (expected.Count == 0 || DateTime.UtcNow < nextArrival) return;
+        nextArrival = DateTime.UtcNow.AddSeconds(1);
+        Refresh();
+        expected.RemoveAll(e => DateTime.UtcNow-e.at > TimeSpan.FromMinutes(5));
+    }
+
     private void Arrived(MainConstruct ship)
     {
-        expected.RemoveAll(e => DateTime.UtcNow-e.at > TimeSpan.FromMinutes(5));
         int i = expected.FindIndex(e => e.name == ship.GetBlueprintName());
         if (i < 0 || unsaved.ContainsKey(ship)) return;
         unsaved[ship] = (ship.GetBlueprintVersion(),expected[i].at);
@@ -28,12 +38,16 @@ internal sealed partial class FleetDirectory
     }
 
     // The player can also save in the game. That raises the version of a changed ship. For an unchanged
-    // one, look for a file of the same name and version written since the ship was requested.
+    // one, look for a file of the same name and version written since the ship was requested. With two live
+    // ships of that name the file could belong to either, so it proves nothing.
     private bool NeverSaved(MainConstruct ship,IEnumerable<(string path,int version)> namesakes)
     {
         if (!unsaved.TryGetValue(ship,out var origin)) return false;
+        Refresh(); // See every live ship before deciding whose file it is.
         int version = ship.GetBlueprintVersion();
-        bool saved = version != origin.version || namesakes.Any(f =>
+        bool alone = !ids.Keys.Any(c => !ReferenceEquals(c,ship) &&
+            string.Equals(c.GetBlueprintName(),ship.GetBlueprintName(),StringComparison.OrdinalIgnoreCase));
+        bool saved = version != origin.version || alone && namesakes.Any(f =>
         {
             var stamp = File.GetLastWriteTimeUtc(f.path);
             return f.version == version && stamp > origin.since &&

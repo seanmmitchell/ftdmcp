@@ -25,6 +25,7 @@ internal sealed partial class FleetDirectory
     // Only recently inspected team ships are sampled. Never block an MCP call while waiting for motion.
     public void Sample()
     {
+        WatchArrivals();
         if (trials.Count == 0 || Time.time < nextSample) return;
         float now = Time.time;
         nextSample = now + .25f;

@@ -24,6 +24,8 @@ internal sealed partial class FleetDirectory
             Blueprint? old;
             try { old=library[i].Value.file.Load(true); }
             catch (Exception) { old=null; }
+            // A separate copy leaves that file alone, and can be how the player rescues a damaged design.
+            if (old==null && requested!=null) continue;
             if (old==null) return Reply.Fail("The saved "+designs[i].Name+" could not be read. Check it in the game before saving.");
             designs[i].Version=old.blueprintVersion;
             replaced=old.CalculateTotalBlockCount();

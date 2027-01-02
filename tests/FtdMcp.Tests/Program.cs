@@ -219,6 +219,9 @@ Check("preset labels agree across the catalog, gallery and guide, and new ships 
     Require(Run(named,"make it longer").Ok && named.Ship!.Design.Name == "Mistral" && Run(named,"cancel").Ok);
     var mixed = ShipDraft.Group([new ShipOrder { DesignId="fast-frigate" },new ShipOrder { DesignId="fast-frigate",Name="Kestrel" }],_ => throw new Exception());
     Require(mixed.Members[0].Design.Name != "Kestrel" && mixed.Members[1].Design.Name == "Kestrel");
+    var birds = new List<string>();
+    for (int i = 0; i < 16; i++) birds.Add(ShipNames.Suggest(Catalog.Find("fast-frigate"),birds));
+    Require(ShipDraft.Group([new ShipOrder { DesignId="fast-frigate" }],_ => throw new Exception(),used:() => birds.Skip(1)).Design.Name == birds[0]);
     // Ships built one at a time, or saved earlier, don't share a name either.
     var port = new DemoBoard();
     port.Files.Add("old",new ShipDraft("fast-corvette",name:"Kestrel"));

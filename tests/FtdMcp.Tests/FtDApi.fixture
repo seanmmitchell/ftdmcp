@@ -160,6 +160,13 @@ public class ForceManager
         Instance=new ForceManager { forces=new List<Force>{ship.Force} };
         return ship;
     }
+    public static MainConstruct Join(ObjectId id,Creator creator,string name,int version)
+    {
+        var ship=new MainConstruct { Team=GAME_STATE.MyTeam,CreatorDetails=creator,blueprintName=name,Version=version,TestBlocks=100 };
+        ship.Force=new Force { Id=id,C=ship,IsInPlay=true };
+        Instance.forces.Add(ship.Force);
+        return ship;
+    }
     public static void Rebind(MainConstruct ship) => ship.Force.Id.Id++;
 }
 public class Creator { public bool IsMine; }
@@ -485,7 +492,7 @@ namespace Assets.Scripts.Persistence
         {
             FileSource=new Source { Path=path };
             Name=System.IO.Path.GetFileNameWithoutExtension(path);
-            if (Exists) Version=Load(true).blueprintVersion;
+            if (Exists) Version=int.Parse(System.IO.File.ReadAllText(path).Split('|')[0]);
         }
         public int GetAlternativeSourceId() => -1;
         public string TempGetFilePath() => FileSource.Path;

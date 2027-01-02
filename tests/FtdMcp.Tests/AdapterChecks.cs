@@ -414,7 +414,7 @@ internal static class AdapterChecks
             bool Fresh()=>fresh.Contains(ship);
             // A new ship under this name arrives in a later frame, as it does for a multiplayer host.
             // Its network binding then changes once.
-            void Spawn(string name,int version,bool fromFile=false)
+            void Spawn(string name,int version,bool fromFile=false,bool arrive=true)
             {
                 var design=mod.GetType("FtdMcp.Core.FleetDesign",true)!;
                 var shape=Activator.CreateInstance(design)!;
@@ -426,6 +426,7 @@ internal static class AdapterChecks
                 ship=manager.GetMethod("NewShip")!.Invoke(null,null)!;
                 creator.SetValue(ship,mine);
                 Set("blueprintName",name); Set("Version",version); Set("TestBlocks",100);
+                if (!arrive) return;
                 var idFor=type.GetMethod("IdFor",BindingFlags.Instance|BindingFlags.NonPublic)!;
                 idFor.Invoke(directory,[ship]);
                 manager.GetMethod("Rebind")!.Invoke(null,[ship]);
@@ -519,6 +520,30 @@ internal static class AdapterChecks
             Need(Save() && Read("Skua")=="0|100|True","first twin");
             ship=twin;
             Need(!Save() && error!.Contains("different saved design"),"second twin replaced the first");
+
+            // An older design of the same version is still someone else's.
+            File.WriteAllText(At("Plover"),"0|222|True");
+            File.SetLastWriteTimeUtc(At("Plover"),DateTime.UtcNow.AddMinutes(-1));
+            Spawn("Plover",0);
+            Need(!Save() && error!.Contains("different saved design") && Read("Plover")=="0|222|True","same version replaced");
+            // So is one written while another live ship has the name. It may be that ship's save.
+            var forces=native.GetType("ForceManager",true)!;
+            var other=Activator.CreateInstance(native.GetType("ObjectId",true)!)!;
+            other.GetType().GetField("Id")!.SetValue(other,99);
+            forces.GetMethod("Join")!.Invoke(null,[other,mine,"Plover",0]);
+            File.SetLastWriteTimeUtc(At("Plover"),DateTime.UtcNow.AddSeconds(2));
+            Need(!Save() && Read("Plover")=="0|222|True","copy replaced its live original");
+
+            // Requested ships are noticed without a tool call, and only then can the request expire.
+            Spawn("Curlew",0,arrive:false);
+            type.GetMethod("Sample")!.Invoke(directory,null);
+            Need(Fresh(),"arrival missed between calls");
+
+            // A damaged design blocks a save over it, never a rescue copy.
+            File.WriteAllText(At("Echo"),"3|broken");
+            Set("blueprintName","Echo"); Set("Version",3); fresh.Clear();
+            Need(!Save() && error!.Contains("could not be read") && Read("Echo")=="3|broken","damaged design replaced");
+            Need(Save("Echo Rescue") && File.Exists(At("Echo Rescue")),"rescue copy");
 
             // A saved design brought back into the game continues its own file.
             File.WriteAllText(At("Harrier"),"5|100|True");
