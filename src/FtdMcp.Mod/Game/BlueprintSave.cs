@@ -6,6 +6,22 @@ namespace FtdMcp.Mod;
 
 internal sealed partial class FleetDirectory
 {
+    // Only the ship being saved gets its baseline drive settings back. Docked drones are written as they are now.
+    private string? TunedDrone(MainConstruct ship)
+    {
+        foreach (var force in ship.GetForce()?.MothershipAndDrone?.AllDrones() ?? Enumerable.Empty<Force>())
+        {
+            if (force?.C is not { } drone) continue;
+            if (ids.TryGetValue(drone,out var id) && DrivePolicies.TryGetValue(id,out var policy))
+            {
+                policy.ReconcileRestored(drone);
+                if (policy.Pending!=null || policy.Uncertain || policy.Drives.Any(d=>d.Changed)) return Label(drone.GetBlueprintName());
+            }
+            if (TunedDrone(drone) is { } nested) return nested;
+        }
+        return null;
+    }
+
     // A null name saves the current design: over its own file, or as its first save. A name makes a separate copy.
     public Reply Save(MainConstruct ship,string? requested,Request? request=null)
     {
@@ -42,6 +58,9 @@ internal sealed partial class FleetDirectory
             !Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint)!=0)
             return Reply.Fail("Player vehicle folder unavailable or redirected.");
         if (over<0 && File.Exists(path)) return Reply.Fail("That blueprint already exists. Supply a fresh name.");
+        if (adopt && TunedDrone(ship) is { } drone)
+            return Reply.Fail("The docked "+drone+" has temporary or unverified drive settings, which this save would make permanent. "+
+                "Undo them, or save that vehicle first and promote its tuning if the player wants to keep it.");
         // FtD saves docked drones with the vehicle. Leaving them out would drop them from the saved design.
         var bp=BlueprintConverter.Convert(ship,adopt);
         if (bp==null || bp.IsSubConstructable() || bp.BLP==null || bp.BLP.Length==0)

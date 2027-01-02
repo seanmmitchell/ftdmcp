@@ -86,6 +86,7 @@ internal static partial class VehicleChecks
         Forecast(0,"remove");
         Check(Peak()==0,"removed drive counted");
         DriveRetirement(fixture,editor.Assembly);
+        DroneTuning(fixture,editor.Assembly);
         var recordType=editor.Assembly.GetType("FtdMcp.Mod.DrivePolicy+Entry",true)!;
         var entry=Activator.CreateInstance(recordType)!;
         Set(entry,"Baseline",new byte[]{1,2});

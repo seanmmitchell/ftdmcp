@@ -147,7 +147,8 @@ public class SubConstruct : AllConstruct
     public Quaternion SpawnedLocalRotation;
 }
 public class ObjectId { public int Id; }
-public class Force { public MaterialInfo Material; public MainConstruct C; public bool IsInPlay; public ObjectId Id, FactionId; public void ChangeNameAndFlowDown(string name) => C.blueprintName=name; }
+public class ForceMothershipAndDrone { public List<Force> Drones=new(); public IEnumerable<Force> AllDrones() => Drones; }
+public class Force { public ForceMothershipAndDrone MothershipAndDrone=new(); public MaterialInfo Material; public MainConstruct C; public bool IsInPlay; public ObjectId Id, FactionId; public void ChangeNameAndFlowDown(string name) => C.blueprintName=name; }
 public class ForceManager
 {
     public static ForceManager Instance;
@@ -1030,7 +1031,33 @@ public static class DriveFixture
         ship.AllBasicsRestricted=new Basics { AllSubconstructsBelowUs=new(), AliveAndDead=new(){Blocks=new()} };
         return ship;
     }
-    public static Propeller Drive(MainConstruct ship,int x)
+    public static SubConstruct Child(MainConstruct ship,int index)
+    {
+        var child=new SubConstruct { Main=ship,PersistentSubConstructIndex=index,
+            AllBasicsRestricted=new Basics { AllSubconstructsBelowUs=new(), AliveAndDead=new(){Blocks=new()} } };
+        ship.AllSubConstructsPerIndex.Add(child);
+        ship.AllBasicsRestricted.AllSubconstructsBelowUs.Add(child);
+        return child;
+    }
+    public static void Dock(MainConstruct ship,MainConstruct drone)
+    {
+        ship.Force??=new Force { C=ship };
+        drone.Force??=new Force { C=drone };
+        ship.Force.MothershipAndDrone.Drones.Add(drone.Force);
+    }
+    // FtD appends docked drones after the ship's own child grids and numbers each vehicle's grids from 1.
+    public static Blueprint DroneCopy()
+    {
+        Blueprint Grid(int index) { var bp=DriveCopy(); bp.PersistentSubObjectIndex=index; return bp; }
+        var ship=DriveCopy();
+        var drone=Grid(1);
+        drone.SCs=new List<Blueprint>{Grid(1)};
+        ship.SCs=new List<Blueprint>{Grid(1),drone};
+        return ship;
+    }
+    public static byte[] PartData(Blueprint ship,bool drone) =>
+        (drone ? ship.SCs[1].SCs[0] : ship.SCs[0]).BlockData;
+    public static Propeller Drive(AllConstruct ship,int x)
     {
         var p=new Vector3i(x,0,0);
         var drive=new Propeller { IsAlive=true,LocalPosition=p,ParentConstruct=ship,itemNumber=10+x };
